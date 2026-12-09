@@ -42,8 +42,8 @@ With two or more windows open (main window plus pop-outs), the command opens a *
 
 The modal lists one row per window, plus an **All windows** row:
 
-- Each window row shows a numbered badge (the main window is always **1**; pop-out numbers stay stable for the Obsidian session), the window's first two tab titles with a `+N` count for the rest, and status pills: **HERE** marks the window you invoked the command from, **MAIN** marks the main window.
-- Every row has a checkbox. The **HERE** row starts checked, since it is the default collect target.
+- Each window row shows its first two tab titles with a `+N` count for the rest, plus one compact identity tile: **M** is the main window, and pop-out numbers stay stable for the Obsidian session. A small dot marks the current window or item, as appropriate for the picker. In tab and tab-group pickers it marks the exact active tab or group; in window and collection pickers it marks the window where the command opened. The identity is omitted when window identity is unnecessary.
+- Every row has a checkbox. The current-window row starts checked. The summary shows the destination: the main window when included; otherwise the selected single window, or for multiple selected windows, the command's current window when selected and the first selected window otherwise.
 - Type in the filter box to narrow rows by tab title or window number.
 
 **Selecting windows**
@@ -57,7 +57,7 @@ The modal lists one row per window, plus an **All windows** row:
 
 Pressing **Enter** or clicking **Collect** collects the highlighted row *plus* every checked row — checking rows only adds to the collection and never discards the row you explicitly chose. Collecting a single window behaves like the single-window case above; collecting several windows merges them:
 
-- The destination is the **main window** if it is checked; otherwise it is the window the command was invoked from, as captured when the modal opened (so moving focus while the modal is up cannot redirect your tabs to the wrong window).
+- When collecting multiple selected windows, the destination is the **main window** if it is checked; otherwise it is the window the command was invoked from, as captured when the modal opened (so moving focus while the modal is up cannot redirect your tabs to the wrong window). Selecting just one window uses that window as the destination.
 - **Every tab group** of every selected window — including the destination's own other pre-existing groups — merges into one single tab group in the destination.
 - Each other selected pop-out window is closed after its tabs are migrated. The main window is never closed, and a pop-out with a dialog open in it (e.g. Settings) is left open rather than force-closed.
 
@@ -163,7 +163,7 @@ Immediately switches to the most recently visited other editor tab, including in
 
 **Command ID:** `switch-to-tab-group`
 
-Opens a fuzzy-completion prompt listing **every tab group across all windows**. Pick a group to focus its most recently active tab (or the tab you last had open there). The active group is marked "Current group"; other groups in the same window get relative labels like "group below" or "right group". Press Enter without typing to jump straight to the next-most-recent group.
+Opens a fuzzy-completion prompt listing **every tab group across all windows**. Pick a group to focus its most recently active tab (or the tab you last had open there). Rows show a tab count, and a dot marks the active group. You can still filter by location, such as "group below" or "right group". Press Enter without typing to jump straight to the next-most-recent group.
 
 Like "Switch to tab", the listing respects the **Group results by tab group and window** setting. With exactly two tab groups, the command skips the prompt and switches straight to the other group, focusing its window if it is a pop-out. While the prompt is open, the tab group Enter will switch to is outlined in the workspace (controlled by the **Highlight the tab you will switch to** setting).
 

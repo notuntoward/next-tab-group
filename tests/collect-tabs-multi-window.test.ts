@@ -428,15 +428,18 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 expect(suggestions[0].windowIndex).toBe(2);
                 expect(suggestions[0].winInfo.window).toBe(win1Obj);
                 expect(suggestions[0].winInfo.isCurrentWindow).toBe(true);
+                expect(capturedModal.getSummary([suggestions[0]], [suggestions[0]])).toBe('Destination: Pop-out 2');
 
                 // Option 2: All windows
                 expect(suggestions[1].kind).toBe('all');
                 expect(suggestions[1].label).toBe('All windows');
+                expect(capturedModal.getSummary([suggestions[1]], [suggestions[1]])).toBe('Destination: Main window (M)');
 
                 // Option 3: Other window (Main window)
                 expect(suggestions[2].kind).toBe('window');
                 expect(suggestions[2].label).toBe('Main.md');
                 expect(suggestions[2].windowIndex).toBe(1);
+                expect(capturedModal.getSummary([suggestions[2]], [suggestions[2]])).toBe('Destination: Main window (M)');
             } finally {
                 CollectTabsModal.prototype.open = originalOpen;
                 (globalThis as any).activeWindow = undefined;
@@ -1112,12 +1115,11 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             expect(cb1.classList.contains('collect-tabs-row-checkbox')).toBe(true);
             const badge1 = el1.querySelector('.ntg-window-badge') as HTMLElement;
             expect(badge1).not.toBeNull();
-            expect(badge1.textContent).toBe('1');
-            expect(badge1.classList.contains('ntg-badge-main')).toBe(false);
-            expect(badge1.classList.contains('ntg-badge-current')).toBe(false);
+            expect(badge1.textContent).toBe('M');
+            expect(badge1.classList.contains('ntg-badge-main')).toBe(true);
+            expect(badge1.classList.contains('ntg-badge-current')).toBe(true);
             expect(el1.querySelector('.ntg-desc-primary')?.textContent).toBe('Note.md');
-            expect(el1.querySelector('.ntg-status-pill')?.textContent).toBe('HERE · MAIN');
-            expect(el1.querySelector('.ntg-pill-here-main')).not.toBeNull();
+            expect(el1.querySelector('.ntg-status-pill')).toBeNull();
 
             // Checked window row (All windows)
             const el2 = document.createElement('div');
@@ -1132,7 +1134,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             expect(badge2.textContent).toBe('⧉');
             expect(el2.querySelector('.ntg-desc-primary')?.textContent).toBe('All windows');
             expect(el2.querySelector('.ntg-status-pill')).toBeNull();
-            expect(el2.querySelector('.ntg-col-status')).not.toBeNull();
+            expect(el2.querySelector('.ntg-col-status')).toBeNull();
         });
 
         it('configures footer instructions correctly with space toggle and no Mod+A', () => {
@@ -1739,26 +1741,24 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             expect(suggestions[2].label).toBe('Main Note.md');
             expect(suggestions[2].windowIndex).toBe(1);
 
-            // Verify rendered badge cues and status pills
+            // Verify the identity tile and current-position marker
             const elCurrent = document.createElement('div');
             modal.renderSuggestion(suggestions[0], elCurrent);
             const badgeCurrent = elCurrent.querySelector('.ntg-window-badge') as HTMLElement;
             expect(badgeCurrent.textContent).toBe('2');
             expect(badgeCurrent.classList.contains('ntg-badge-main')).toBe(false);
-            expect(badgeCurrent.classList.contains('ntg-badge-current')).toBe(false);
+            expect(badgeCurrent.classList.contains('ntg-badge-current')).toBe(true);
             expect(elCurrent.querySelector('.ntg-desc-primary')?.textContent).toBe('Weight Loss.md');
-            expect(elCurrent.querySelector('.ntg-status-pill')?.textContent).toBe('HERE');
-            expect(elCurrent.querySelector('.ntg-pill-here')).not.toBeNull();
+            expect(elCurrent.querySelector('.ntg-status-pill')).toBeNull();
 
             const elMain = document.createElement('div');
             modal.renderSuggestion(suggestions[2], elMain);
             const badgeMain = elMain.querySelector('.ntg-window-badge') as HTMLElement;
-            expect(badgeMain.textContent).toBe('1');
-            expect(badgeMain.classList.contains('ntg-badge-main')).toBe(false);
+            expect(badgeMain.textContent).toBe('M');
+            expect(badgeMain.classList.contains('ntg-badge-main')).toBe(true);
             expect(badgeMain.classList.contains('ntg-badge-current')).toBe(false);
             expect(elMain.querySelector('.ntg-desc-primary')?.textContent).toBe('Main Note.md');
-            expect(elMain.querySelector('.ntg-status-pill')?.textContent).toBe('MAIN');
-            expect(elMain.querySelector('.ntg-pill-main')).not.toBeNull();
+            expect(elMain.querySelector('.ntg-status-pill')).toBeNull();
         });
 
         it('Section 4: assigns stable session window index tags that persist across multiple invocations', () => {
@@ -2466,7 +2466,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
         });
 
         describe('Final Polish Specification Compliance', () => {
-            it('Section 1 & 2: maintains fixed 4-column layout and exact placeholder', () => {
+            it('uses the checkbox, identity tile, and description columns', () => {
                 const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const currentWin: WindowInfo = {
                     window: globalThis.window,
@@ -2486,10 +2486,10 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 expect(el.querySelector('.ntg-col-checkbox')).not.toBeNull();
                 expect(el.querySelector('.ntg-col-badge')).not.toBeNull();
                 expect(el.querySelector('.ntg-col-content')).not.toBeNull();
-                expect(el.querySelector('.ntg-col-status')).not.toBeNull();
+                expect(el.querySelector('.ntg-col-status')).toBeNull();
             });
 
-            it('Section 3: renders neutral identity tiles for all physical windows and glyph for all windows', () => {
+            it('renders M for the main window, stable numbers for pop-outs, and a glyph for all windows', () => {
                 const m1 = leaf('m1', 'Main.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const p1 = leaf('p1', 'Pop.md', new MockWorkspaceParent(popoutContainer1), popoutContainer1);
 
@@ -2514,15 +2514,15 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
 
                 const modal = new CollectTabsModal(app as unknown as App, mainWin, [popWin], () => {});
 
-                // Main window identity tile: neutral numeral '1'
+                // Main window identity tile
                 const elMain = document.createElement('div');
                 modal.renderSuggestion({ kind: 'current', winInfo: mainWin, label: 'Main.md', checked: false, windowIndex: 1 }, elMain);
                 const badgeMain = elMain.querySelector('.ntg-window-badge') as HTMLElement;
-                expect(badgeMain.textContent).toBe('1');
-                expect(badgeMain.classList.contains('ntg-badge-main')).toBe(false);
-                expect(badgeMain.classList.contains('ntg-badge-current')).toBe(false);
+                expect(badgeMain.textContent).toBe('M');
+                expect(badgeMain.classList.contains('ntg-badge-main')).toBe(true);
+                expect(badgeMain.classList.contains('ntg-badge-current')).toBe(true);
 
-                // Popout window identity tile: neutral numeral '2'
+                // Pop-out window identity tile
                 const elPop = document.createElement('div');
                 modal.renderSuggestion({ kind: 'window', winInfo: popWin, label: 'Pop.md', checked: false, windowIndex: 2 }, elPop);
                 const badgePop = elPop.querySelector('.ntg-window-badge') as HTMLElement;
@@ -2538,7 +2538,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 expect(badgeAll.classList.contains('ntg-badge-all')).toBe(true);
             });
 
-            it('Section 4: renders exact status pills (HERE, MAIN, HERE · MAIN) and empty status for others', () => {
+            it('uses the same current-position dot for current, main, other, and all-window rows', () => {
                 const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const p1 = leaf('p1', 'Popout 1 Note.md', new MockWorkspaceParent(popoutContainer1), popoutContainer1);
                 const p2 = leaf('p2', 'Popout 2 Note.md', new MockWorkspaceParent(popoutContainer2), popoutContainer2);
@@ -2574,36 +2574,35 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 // Case 1: Opened from popWin1
                 const modalFromPopout = new CollectTabsModal(app as unknown as App, popWin1, [mainWin, popWin2], () => {});
 
-                // Current row (popout): shows 'HERE'
+                // Current row (pop-out): identity and position share one tile
                 const elPopCurrent = document.createElement('div');
                 modalFromPopout.renderSuggestion({ kind: 'current', winInfo: popWin1, label: 'Popout 1 Note.md', checked: false, windowIndex: 2 }, elPopCurrent);
-                expect(elPopCurrent.querySelector('.ntg-status-pill')?.textContent).toBe('HERE');
-                expect(elPopCurrent.querySelector('.ntg-pill-here')).not.toBeNull();
+                expect(elPopCurrent.querySelector('.ntg-window-badge')?.textContent).toBe('2');
+                expect(elPopCurrent.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
 
-                // Main window row: shows 'MAIN'
+                // Main window row: identity without the current-position dot
                 const elMainFromPopout = document.createElement('div');
                 modalFromPopout.renderSuggestion({ kind: 'window', winInfo: mainWin, label: 'Main Note.md', checked: false, windowIndex: 1 }, elMainFromPopout);
-                expect(elMainFromPopout.querySelector('.ntg-status-pill')?.textContent).toBe('MAIN');
-                expect(elMainFromPopout.querySelector('.ntg-pill-main')).not.toBeNull();
+                expect(elMainFromPopout.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+                expect(elMainFromPopout.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(false);
 
-                // Another popout row: empty status column (no pill)
+                // Another pop-out has its own identity but no position marker
                 const elPop2 = document.createElement('div');
                 modalFromPopout.renderSuggestion({ kind: 'window', winInfo: popWin2, label: 'Popout 2 Note.md', checked: false, windowIndex: 3 }, elPop2);
-                expect(elPop2.querySelector('.ntg-col-status')).not.toBeNull();
-                expect(elPop2.querySelector('.ntg-status-pill')).toBeNull();
+                expect(elPop2.querySelector('.ntg-window-badge')?.textContent).toBe('3');
+                expect(elPop2.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(false);
 
-                // All windows row: empty status column (no pill)
+                // All windows remains a distinct non-window glyph
                 const elAll = document.createElement('div');
                 modalFromPopout.renderSuggestion({ kind: 'all', label: 'All windows', checked: false }, elAll);
-                expect(elAll.querySelector('.ntg-col-status')).not.toBeNull();
-                expect(elAll.querySelector('.ntg-status-pill')).toBeNull();
+                expect(elAll.querySelector('.ntg-window-badge')?.textContent).toBe('⧉');
 
-                // Case 2: Opened from main window: shows single combined 'HERE · MAIN' pill
+                // The main-window identity and current-position marker combine on one tile
                 const modalFromMain = new CollectTabsModal(app as unknown as App, mainWin, [popWin1], () => {});
                 const elMainCurrent = document.createElement('div');
                 modalFromMain.renderSuggestion({ kind: 'current', winInfo: mainWin, label: 'Main Note.md', checked: false, windowIndex: 1 }, elMainCurrent);
-                expect(elMainCurrent.querySelector('.ntg-status-pill')?.textContent).toBe('HERE · MAIN');
-                expect(elMainCurrent.querySelector('.ntg-pill-here-main')).not.toBeNull();
+                expect(elMainCurrent.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+                expect(elMainCurrent.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
             });
 
             it('shows only the representative tab and counts on a window row', () => {
@@ -2678,7 +2677,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             });
         });
 
-        describe('Keyboard Focus, Row-State Clarity, and Status Emphasis Amendment', () => {
+        describe('Keyboard Focus, Row-State Clarity, and Current-Position Marker', () => {
             it('Section 1: Tab and Shift+Tab focus trap wraps between controls and skips disabled buttons', () => {
                 const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const currentWin: WindowInfo = {
@@ -2938,7 +2937,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 modal4.close();
             });
 
-            it('Section 4: assigns correct reversed visual emphasis classes to HERE, MAIN, and HERE · MAIN', () => {
+            it('combines main-window identity and current position in the same tile', () => {
                 const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const p1 = leaf('p1', 'Pop1.md', new MockWorkspaceParent(popoutContainer1), popoutContainer1);
 
@@ -2961,27 +2960,61 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                     isMainWindow: false,
                 };
 
-                // Popout invocation: HERE on popout, MAIN on main
+                // Pop-out invocation: current dot on the pop-out, M on main
                 const modalPop = new CollectTabsModal(app as unknown as App, pop1, [mainWin], () => {});
                 const elHere = document.createElement('div');
                 modalPop.renderSuggestion({ kind: 'current', winInfo: pop1, label: 'Pop1.md', checked: false, windowIndex: 2 }, elHere);
-                const pillHere = elHere.querySelector('.ntg-status-pill') as HTMLElement;
-                expect(pillHere.classList.contains('ntg-pill-here')).toBe(true);
-                expect(pillHere.textContent).toBe('HERE');
+                const badgeHere = elHere.querySelector('.ntg-window-badge') as HTMLElement;
+                expect(badgeHere.classList.contains('ntg-badge-current')).toBe(true);
+                expect(badgeHere.textContent).toBe('2');
 
                 const elMain = document.createElement('div');
                 modalPop.renderSuggestion({ kind: 'window', winInfo: mainWin, label: 'Main Note.md', checked: false, windowIndex: 1 }, elMain);
-                const pillMain = elMain.querySelector('.ntg-status-pill') as HTMLElement;
-                expect(pillMain.classList.contains('ntg-pill-main')).toBe(true);
-                expect(pillMain.textContent).toBe('MAIN');
+                const badgeMain = elMain.querySelector('.ntg-window-badge') as HTMLElement;
+                expect(badgeMain.classList.contains('ntg-badge-main')).toBe(true);
+                expect(badgeMain.classList.contains('ntg-badge-current')).toBe(false);
+                expect(badgeMain.textContent).toBe('M');
 
-                // Main window invocation: single combined HERE · MAIN pill
+                // Main invocation: M and the current dot share the tile
                 const modalMain = new CollectTabsModal(app as unknown as App, mainWin, [pop1], () => {});
                 const elHereMain = document.createElement('div');
                 modalMain.renderSuggestion({ kind: 'current', winInfo: mainWin, label: 'Main Note.md', checked: false, windowIndex: 1 }, elHereMain);
-                const pillHereMain = elHereMain.querySelector('.ntg-status-pill') as HTMLElement;
-                expect(pillHereMain.classList.contains('ntg-pill-here-main')).toBe(true);
-                expect(pillHereMain.textContent).toBe('HERE · MAIN');
+                const badgeHereMain = elHereMain.querySelector('.ntg-window-badge') as HTMLElement;
+                expect(badgeHereMain.classList.contains('ntg-badge-main')).toBe(true);
+                expect(badgeHereMain.classList.contains('ntg-badge-current')).toBe(true);
+                expect(badgeHereMain.textContent).toBe('M');
+            });
+
+            it('hides single-window identity while retaining the current-position marker', () => {
+                const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
+                const mainWin: WindowInfo = {
+                    window: globalThis.window,
+                    representative: m1,
+                    groups: [{ leaves: [m1] } as any],
+                    lastActive: 200,
+                    label: 'Main window',
+                    isCurrentWindow: true,
+                    isMainWindow: true,
+                };
+                const scope = {
+                    kind: 'scope' as const,
+                    id: 'window',
+                    label: '1 tab in 1 tab group',
+                    checked: true,
+                    badge: '',
+                    winInfo: mainWin,
+                    showWindowIdentity: false,
+                    isCurrentPosition: true,
+                };
+                const modal = new CollectTabsModal(app as unknown as App, null, [], () => {}, { scopeRows: [scope] });
+                const el = document.createElement('div');
+                modal.renderSuggestion(scope, el);
+
+                const badge = el.querySelector('.ntg-window-badge')!;
+                expect(badge.textContent).toBe('');
+                expect(badge.classList.contains('ntg-badge-empty')).toBe(true);
+                expect(badge.classList.contains('ntg-badge-current')).toBe(true);
+                expect(badge.getAttribute('aria-label')).toBe('current window');
             });
         });
 

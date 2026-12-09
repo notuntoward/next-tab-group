@@ -275,6 +275,7 @@ body.theme-dark {
 
 /* Section 3: Neutral identity tile for all physical windows */
 .ntg-window-badge {
+    position: relative;
     width: 20px;
     height: 20px;
     border-radius: var(--radius-s, 4px);
@@ -290,6 +291,24 @@ body.theme-dark {
     background-color: var(--background-modifier-form-field, rgba(255, 255, 255, 0.08));
     color: var(--text-muted);
     border: 1px solid var(--background-modifier-border, rgba(255, 255, 255, 0.15));
+}
+
+.ntg-window-badge.ntg-badge-empty {
+    background: transparent;
+    border-color: transparent;
+}
+
+.ntg-window-badge.ntg-badge-current::after {
+    content: "";
+    position: absolute;
+    top: -3px;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    border: 1px solid var(--background-primary, var(--background-primary-alt, #1e1e1e));
+    border-radius: 50%;
+    background: var(--interactive-accent, #7c3aed);
+    box-sizing: content-box;
 }
 
 /* All windows glyph badge (identical container footprint) */
@@ -308,8 +327,8 @@ body.theme-dark {
     margin-right: 12px;
 }
 
-/* The gap only separates content from a following status column; without one,
- * keep the right inset equal to the row's left padding. */
+/* Keep the right inset equal to the row's left padding when content has no
+ * trailing metadata column. */
 .ntg-col-content:last-child {
     margin-right: 0;
 }
@@ -379,67 +398,6 @@ body.theme-dark {
     margin-left: 6px;
     flex-shrink: 0;
     user-select: none;
-}
-
-/* Column 4: Status Column (fixed width 84px, right-aligned) */
-.ntg-col-status {
-    width: 84px;
-    min-width: 84px;
-    max-width: 84px;
-    flex: 0 0 84px;
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    box-sizing: border-box;
-}
-
-/* Switch pickers: as wide as the widest pill the list can show. Hidden sizer
- * pills and the real pill share one grid cell (see renderGridRow). */
-.ntg-col-status.ntg-col-status-fit {
-    width: auto;
-    min-width: 0;
-    max-width: none;
-    flex: 0 0 auto;
-    display: grid;
-    justify-items: end;
-}
-
-.ntg-col-status-fit > * {
-    grid-area: 1 / 1;
-}
-
-.ntg-pill-sizer {
-    visibility: hidden;
-    border: 1px solid transparent;
-}
-
-/* Section 4: Reversed visual emphasis for HERE and MAIN status pills */
-.ntg-status-pill,
-.ntg-pill-sizer {
-    font-size: 10px;
-    font-weight: var(--font-semibold, 600);
-    letter-spacing: 0.04em;
-    padding: 1px 6px;
-    border-radius: var(--radius-s, 4px);
-    white-space: nowrap;
-    user-select: none;
-    line-height: 1.4;
-    box-sizing: border-box;
-}
-
-/* MAIN: lighter, neutral-outline/quiet status-pill treatment */
-.ntg-status-pill.ntg-pill-main {
-    background-color: var(--background-modifier-form-field, rgba(255, 255, 255, 0.04));
-    color: var(--text-muted);
-    border: 1px solid var(--background-modifier-border, rgba(255, 255, 255, 0.12));
-}
-
-/* HERE and HERE · MAIN: modestly stronger/tinted status-pill treatment */
-.ntg-status-pill.ntg-pill-here,
-.ntg-status-pill.ntg-pill-here-main {
-    background-color: var(--background-modifier-hover, rgba(255, 255, 255, 0.10));
-    color: var(--text-normal);
-    border: 1px solid var(--background-modifier-border-focus, var(--background-modifier-border, rgba(255, 255, 255, 0.22)));
 }
 
 /* Modal styling and quiet search input */

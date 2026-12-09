@@ -15,7 +15,7 @@ type TestPlugin = NextTabGroupPlugin & {
     getTabGroupMeta: (tab: TabInfo) => string;
     getTabSearchText: (tab: TabInfo) => string;
     renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean, match?: FuzzyMatch<TabInfo>) => void;
-    renderTabGroupSuggestion: (group: TabGroupInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean, match?: FuzzyMatch<TabGroupInfo>) => void;
+    renderTabGroupSuggestion: (group: TabGroupInfo, el: HTMLElement, showTabCount: boolean, showWindow: boolean, match?: FuzzyMatch<TabGroupInfo>) => void;
     groupSearch: (group: TabGroupInfo) => { text: string };
     renderWindowSuggestion: (item: WindowInfo, el: HTMLElement, match?: FuzzyMatch<WindowInfo>) => void;
     windowSearch: (item: WindowInfo) => { text: string };
@@ -186,7 +186,7 @@ describe('tab group row metadata', () => {
         plugin = createPlugin(app);
     });
 
-    it('uses current group plus count for the current group', () => {
+    it('shows the tab count without a location label for the current group', () => {
         const leaves = [
             new MockWorkspaceLeaf('A.md').setId('a'),
             new MockWorkspaceLeaf('B.md').setId('b'),
@@ -200,10 +200,12 @@ describe('tab group row metadata', () => {
         const primary = el.querySelector('.ntg-nav-primary')!.textContent;
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent;
         expect(primary).toBe('A.md');
-        expect(secondary).toBe('Current · 3 tabs');
+        expect(secondary).toBe('3 tabs');
+        expect(el.querySelector('.ntg-window-badge')?.textContent).toBe('');
+        expect(el.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
 
-    it('uses relative label plus count for a non-current group', () => {
+    it('shows the tab count without a location label for a non-current group', () => {
         const leaves = [new MockWorkspaceLeaf('Only.md').setId('only')];
         const group = makeGroup(container, { leaves, isCurrentGroup: false, relativeLabel: 'Right group' });
 
@@ -211,7 +213,8 @@ describe('tab group row metadata', () => {
         plugin.renderTabGroupSuggestion(group, el, true, false);
 
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent;
-        expect(secondary).toBe('Right · 1 tab');
+        expect(secondary).toBe('1 tab');
+        expect(el.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(false);
     });
 
     it('maps fuzzy highlights from the search text onto the representative title only', () => {
@@ -365,6 +368,7 @@ describe('window row metadata', () => {
             lastActive: 0,
             label: 'Main window',
             isCurrentWindow: true,
+            isMainWindow: true,
         };
 
         const el = rowEl();
@@ -374,9 +378,11 @@ describe('window row metadata', () => {
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent;
         expect(primary).toBe('Note-02.md');
         expect(secondary).toBe('2 groups');
+        expect(el.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+        expect(el.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
 
-    it('sizes the status column to the widest pill the list can show, with one visible pill', () => {
+    it('marks the current window with one compact identity tile', () => {
         const rep = new MockWorkspaceLeaf('Other.md').setId('rep');
         const group = makeGroup(container, { leaves: [rep], isCurrentGroup: false, relativeLabel: 'Left group' });
         const item: WindowInfo = {
@@ -391,10 +397,10 @@ describe('window row metadata', () => {
         const el = rowEl();
         plugin.renderWindowSuggestion(item, el);
 
-        const status = el.querySelector('.ntg-col-status-fit')!;
-        // The focused window is not the main one here, so HERE · MAIN cannot appear.
-        expect([...status.querySelectorAll('.ntg-pill-sizer')].map((s) => s.textContent)).toEqual(['HERE', 'MAIN']);
-        expect([...status.querySelectorAll('.ntg-status-pill')].map((s) => s.textContent)).toEqual(['HERE']);
+        const badge = el.querySelector('.ntg-window-badge')!;
+        expect(badge.textContent).toMatch(/^\d+$/);
+        expect(badge.classList.contains('ntg-badge-current')).toBe(true);
+        expect(el.querySelector('.ntg-col-status')).toBeNull();
     });
 
     it('renders a pop-out with most-recent tab and group count', () => {

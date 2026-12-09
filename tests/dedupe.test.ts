@@ -477,6 +477,15 @@ describe('deduplication commands', () => {
             for (const r of rows.filter((x) => x.id === 'window' || x.id.startsWith('window:'))) {
                 expect(r.label).toMatch(/^\d+ tabs? in \d+ tab groups?$/);
             }
+            const currentWindowEl = document.createElement('div');
+            modals[0].renderSuggestion(byId('window'), currentWindowEl);
+            const identity = currentWindowEl.querySelector('.ntg-window-badge')?.textContent ?? '';
+            if (byId('window').winInfo?.isMainWindow) {
+                expect(identity).toBe('M');
+            } else {
+                expect(identity).toMatch(/^\d+$/);
+            }
+            expect(currentWindowEl.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
             const other = rows.find((r) => r.id.startsWith('window:'))!;
             expect(other.detail).toBe('no duplicates inside');
             // one closing tab + one kept tab per row; all windows closes 2 and keeps 2.

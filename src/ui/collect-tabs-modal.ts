@@ -6,7 +6,7 @@ import { addPickerHeader, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows
 import type { WindowInfo } from '../../main';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
 import { appendFileExtensionTag } from '../utils/dom';
-import { matchParts, renderMatchingTitles, statusWords, uniqueTitles, type SearchPart } from '../utils/search';
+import { matchParts, renderMatchingTitles, uniqueTitles, type SearchPart } from '../utils/search';
 
 export type CollectChoice =
     | { kind: 'current'; winInfo: WindowInfo; label: string; checked: boolean; windowIndex: number }
@@ -27,14 +27,20 @@ export interface ScopeChoice {
     badge: string;
     /** Short trailing detail shown after the label (e.g. "2 to close"). */
     detail?: string;
-    /** Optional status pill text (e.g. "HERE", "MAIN", "HERE · MAIN"). */
-    status?: string;
+    /** Whether this row represents the window where the command opened. */
+    isCurrentPosition?: boolean;
+    /** Whether to show this row's window identity (hidden for single-window scopes). */
+    showWindowIdentity?: boolean;
     /** Indented sub-lines listed under the row (e.g. tabs that will be closed). */
     items?: Array<{ kind: 'close' | 'keep'; text: string; path?: string | null }>;
     /** Titles of the tabs this row's scope covers; what typing in the filter searches. */
     searchTitles?: string[];
     /** The window this row stands for, if any (enables Left/Right and window hover). */
     winInfo?: WindowInfo;
+}
+
+export function getWindowIdentity(winInfo: WindowInfo): string {
+    return winInfo.isMainWindow ? 'M' : String(getSessionWindowIndex(winInfo));
 }
 
 export interface CollectModalOptions {
@@ -203,8 +209,8 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         this.getSummary = options.getSummary;
         this.windowRing = options.windowRing;
 
-        // Clean row content with no prefix text; status is conveyed by the badge & column grid.
-        // The HERE row starts checked: it is what Enter/Collect acts on by default,
+        // The current-position dot is independent of the checkbox and keyboard cursor.
+        // The current-window row starts checked: it is what Enter/Collect acts on by default,
         // and the checkbox must reflect that truthfully instead of relying solely
         // on the keyboard-current highlight to convey "this will be collected".
         if (currentWindow === null) {
@@ -678,13 +684,13 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             };
         }
 
-        // Initialize keyboard-current highlight to index 0 (the HERE row).
+        // Initialize keyboard-current highlight to index 0 (the current-window row).
         this.setHighlightedIndex(0);
 
         // Defensive re-assertion: Obsidian's SuggestModal can (re)render its
         // suggestion list and reset its internal chooser.selectedItem after
         // onOpen() returns, independent of the synchronous call above. Re-apply
-        // the HERE-row highlight once more on the next tick so it wins over any
+        // the current-row highlight once more on the next tick so it wins over any
         // such later reset. This mirrors the established pattern already used by
         // NavigationSuggestModal in main.ts for the same class of problem.
         if (win) {
@@ -896,23 +902,31 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
 
     /**
      * What typing in the filter searches for a row: the titles of the tabs it
-     * covers, its window number and its HERE/MAIN words. Never counts or
+     * covers, its window identity and its current/main aliases. Never counts or
      * "N to close" text, which a user would not think to type.
      */
     private rowSearchParts(row: CollectChoice): SearchPart[] {
         if (row.kind === 'all') return [{ text: row.label }];
-        const winInfo = row.kind === 'scope' ? row.winInfo : row.winInfo;
+        const winInfo = row.winInfo;
         const parts: SearchPart[] = [];
         if (winInfo) {
-            const index = row.kind === 'scope' ? row.badge : String(row.windowIndex);
+            const index = row.kind === 'scope'
+                ? (row.winInfo ? getSessionWindowIndex(row.winInfo) : row.badge)
+                : row.windowIndex;
             parts.push({ text: `Window ${index}` });
-            const status = row.kind === 'scope'
-                ? statusWords(row.status)
+            if (getWindowIdentity(winInfo) !== String(index)) {
+                parts.push({ text: `Window ${getWindowIdentity(winInfo)}` });
+            }
+            const positionWords = row.kind === 'scope'
+                ? [
+                    ...(row.isCurrentPosition ? ['here'] : []),
+                    ...(winInfo.isMainWindow ? ['main'] : []),
+                ]
                 : [
                     ...(row.kind === 'current' ? ['here'] : []),
                     ...(winInfo.isMainWindow ? ['main'] : []),
                 ];
-            for (const word of status) parts.push({ text: word });
+            for (const word of positionWords) parts.push({ text: word });
         } else {
             parts.push({ text: row.label });
         }
@@ -994,17 +1008,41 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         checkbox.checked = choice.checked;
         checkbox.disabled = true;
 
-        // Column 2 - Graphical Tag Badge (fixed width & height, unadorned digit or glyph)
+        // Column 2 - Window identity/current-position tile
         const colBadge = el.createSpan({ cls: 'ntg-col-badge' });
-        const badge = colBadge.createSpan({ cls: 'ntg-window-badge' });
-
-        if (choice.kind === 'all') {
-            badge.addClass('ntg-badge-all');
-            badge.createSpan({ cls: 'ntg-badge-glyph', text: '⧉' });
-        } else if (choice.kind === 'scope') {
-            badge.setText(choice.badge);
-        } else {
-            badge.setText(String(choice.windowIndex));
+        const hasWindowIdentity = choice.kind === 'all'
+            || choice.kind !== 'scope'
+            || !choice.winInfo
+            || choice.showWindowIdentity !== false;
+        const isCurrentPosition = choice.kind === 'current'
+            || (choice.kind === 'scope' && Boolean(choice.isCurrentPosition));
+        const isMainWindow = choice.kind !== 'all' && Boolean(choice.winInfo?.isMainWindow);
+        const identity = choice.kind === 'all'
+            ? '⧉'
+            : choice.kind === 'scope'
+                ? (hasWindowIdentity && choice.winInfo ? getWindowIdentity(choice.winInfo) : choice.badge)
+                : getWindowIdentity(choice.winInfo);
+        const badge = colBadge.createSpan({
+            cls: [
+                'ntg-window-badge',
+                ...(choice.kind === 'all' ? ['ntg-badge-all'] : []),
+                ...(choice.kind === 'scope' && !choice.winInfo ? ['ntg-badge-scope'] : []),
+                ...(!hasWindowIdentity ? ['ntg-badge-empty'] : []),
+                ...(hasWindowIdentity && isMainWindow ? ['ntg-badge-main'] : []),
+                ...(isCurrentPosition ? ['ntg-badge-current'] : []),
+            ].join(' '),
+            text: identity,
+        });
+        const rowWindow = choice.kind === 'all' ? undefined : choice.winInfo;
+        if (rowWindow) {
+            const windowLabel = hasWindowIdentity
+                ? (isMainWindow ? 'Main window' : `Pop-out window ${getSessionWindowIndex(rowWindow)}`)
+                : '';
+            const label = [windowLabel, isCurrentPosition ? 'current window' : ''].filter(Boolean).join('; ');
+            if (label) {
+                badge.setAttribute('aria-label', label);
+                badge.setAttribute('title', label);
+            }
         }
 
         // Column 3 - Description column
@@ -1065,27 +1103,6 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             );
         }
 
-        // Column 4 - Status column (fixed width, HERE, MAIN, HERE · MAIN, or empty)
-        const colStatus = el.createSpan({ cls: 'ntg-col-status' });
-        if (choice.kind === 'scope') {
-            if (choice.status) {
-                const cls = choice.status === 'HERE · MAIN' ? 'ntg-pill-here-main' : choice.status === 'MAIN' ? 'ntg-pill-main' : 'ntg-pill-here';
-                colStatus.createSpan({ cls: `ntg-status-pill ${cls}`, text: choice.status });
-            }
-        } else if (choice.kind !== 'all') {
-            const isMainWin = Boolean(
-                choice.winInfo.isMainWindow
-            );
-            if (choice.kind === 'current') {
-                if (isMainWin) {
-                    colStatus.createSpan({ cls: 'ntg-status-pill ntg-pill-here-main', text: 'HERE · MAIN' });
-                } else {
-                    colStatus.createSpan({ cls: 'ntg-status-pill ntg-pill-here', text: 'HERE' });
-                }
-            } else if (isMainWin) {
-                colStatus.createSpan({ cls: 'ntg-status-pill ntg-pill-main', text: 'MAIN' });
-            }
-        }
     }
 
     selectSuggestion(value: CollectChoice, evt: MouseEvent | KeyboardEvent): void {

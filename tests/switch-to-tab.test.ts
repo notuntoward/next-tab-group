@@ -491,7 +491,7 @@ describe('switchToTab', () => {
         expect((items[items.length - 1].leaf as unknown as MockWorkspaceLeaf).id).toBe('winA');
     });
 
-    it('shows the window badge and pill, not window text, when more than one window exists', () => {
+    it('shows the pop-out identity tile, not window text, when more than one window exists', () => {
         const groupMain = new MockWorkspaceParent(rootContainer);
         const groupWin = new MockWorkspaceParent(windowContainer);
 
@@ -510,6 +510,13 @@ describe('switchToTab', () => {
         expect(secondary).not.toContain('Pop-out');
         expect(secondary).toContain('tab');
         expect(el.querySelector('.ntg-window-badge')!.textContent).toBe('2');
+        expect(el.querySelector('.ntg-window-badge')!.classList.contains('ntg-badge-current')).toBe(false);
+
+        const activeTab = model.tabs.find((t) => t.leaf === asLeaf(mainA))!;
+        const activeEl = rowEl();
+        plugin.renderTabSuggestion(activeTab, activeEl, true, true);
+        expect(activeEl.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+        expect(activeEl.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
 
     it('omits the window label from the secondary text with a single window', () => {
@@ -529,6 +536,8 @@ describe('switchToTab', () => {
         expect(secondary).not.toContain('Main window');
         expect(secondary).not.toContain('Pop-out');
         expect(secondary).not.toContain('tab');
+        expect(el.querySelector('.ntg-window-badge')?.textContent).toBe('');
+        expect(el.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
 
     it('shows the window label but not the group when there is one window and many groups', () => {

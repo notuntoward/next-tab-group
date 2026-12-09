@@ -13,7 +13,7 @@ import type { App, SettingDefinitionItem, WorkspaceParent } from 'obsidian';
 import { appendFileExtensionTag, updateElementPathDatasets } from './src/utils/dom';
 import { registerEmacsMotionKeys, mapFuzzyMatchesToDisplayText, renderHighlightedText, addPickerHeader, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from './src/utils/modal';
 import type { CollectChoice } from './src/ui/collect-tabs-modal';
-import { CollectTabsModal, describeWindow as formatWindowDescription, getSessionWindowIndex } from './src/ui/collect-tabs-modal';
+import { CollectTabsModal, describeWindow as formatWindowDescription, getSessionWindowIndex, getWindowIdentity } from './src/ui/collect-tabs-modal';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
 import { joinedSearch, renderJoinedHits, uniqueTitles, type JoinedSearch } from './src/utils/search';
 import type { ScopeChoice } from './src/ui/collect-tabs-modal';
@@ -929,12 +929,13 @@ export default class NextTabGroupPlugin extends Plugin {
         return joinedSearch(titles, this.getTabGroupLocation(group));
     }
 
-    /** Search text for a window row: every tab title (representative first), then its number and HERE/MAIN. */
+    /** Search text for a window row: every tab title, its identity, and current/main aliases. */
     private windowSearch(item: WindowInfo): JoinedSearch {
         const rep = item.representative.getDisplayText() || 'Untitled tab';
         const titles = uniqueTitles([rep, ...item.groups.flatMap((g) => g.leaves.map((l) => l.getDisplayText()))]);
         const words = [
-            `Window ${getSessionWindowIndex(item)}`,
+            `Window ${getWindowIdentity(item)}`,
+            ...(item.isMainWindow ? ['Window 1'] : []),
             ...(item.isCurrentWindow ? ['here'] : []),
             ...(item.isMainWindow ? ['main'] : []),
         ];
@@ -949,12 +950,6 @@ export default class NextTabGroupPlugin extends Plugin {
         return group.isCurrentGroup
             ? "Current group"
             : group.relativeLabel || "Other group";
-    }
-
-    /** "Right group" / "Group below" / "Current group" -> "Right" / "Below" / "Current". */
-    private shortGroupLocation(location: string): string {
-        const short = location.replace(/\bgroup\b/i, "").replace(/\s+/g, " ").trim();
-        return short ? short.charAt(0).toUpperCase() + short.slice(1) : location;
     }
 
     private getTabGroupMeta(tab: TabInfo): string {
@@ -982,6 +977,7 @@ export default class NextTabGroupPlugin extends Plugin {
         showGroup: boolean,
         showWindow: boolean,
         match?: FuzzyMatch<TabInfo>,
+        currentLeaf: WorkspaceLeaf | null = this.getActiveLeafInFocusedWindow(),
     ): void {
         const rawDisplayText = tab.leaf.getDisplayText();
         const matches = mapFuzzyMatchesToDisplayText(
@@ -994,12 +990,23 @@ export default class NextTabGroupPlugin extends Plugin {
         const parts: string[] = [];
         if (showGroup) parts.push(this.getTabGroupMeta(tab));
 
-        this.renderGridRow(el, tab.leaf, tab.group.window, rawDisplayText, matches, parts.join(" · "), undefined, showWindow);
+        this.renderGridRow(
+            el,
+            tab.leaf,
+            tab.group.window,
+            rawDisplayText,
+            matches,
+            parts.join(" · "),
+            undefined,
+            showWindow,
+            true,
+            tab.leaf === currentLeaf,
+            "current tab",
+        );
     }
 
     /**
-     * Shared row layout for every switch picker, and the same grid the
-     * Collect/Dedupe pickers use: window badge | title · detail | HERE/MAIN pill.
+     * Shared row layout for every switch picker: window identity/current marker | title · detail.
      */
     private renderGridRow(
         el: HTMLElement,
@@ -1010,6 +1017,9 @@ export default class NextTabGroupPlugin extends Plugin {
         secondary: string,
         windowInfo: WindowInfo | undefined,
         showWindowId: boolean,
+        showPositionColumn = false,
+        isCurrentPosition = windowInfo?.isCurrentWindow ?? false,
+        positionLabel = "current window",
     ): void {
         el.empty();
         el.addClass("ntg-nav-row");
@@ -1023,18 +1033,21 @@ export default class NextTabGroupPlugin extends Plugin {
         const isMain = windowInfo
             ? Boolean(windowInfo.isMainWindow)
             : this.isMainLeaf(leaf);
-        const isCurrent = windowInfo
-            ? windowInfo.isCurrentWindow
-            : win === this.getWindowForLeaf(this.getActiveLeafInFocusedWindow());
         const info = windowInfo ?? ({ window: win, isMainWindow: isMain } as WindowInfo);
 
-        // The window number and HERE/MAIN pill only disambiguate when more
-        // than one window exists; with a single window they are noise.
-        if (showWindowId) {
-            el.createSpan({ cls: "ntg-col-badge" }).createSpan({
-                cls: "ntg-window-badge",
-                text: String(getSessionWindowIndex(info)),
+        if (showWindowId || showPositionColumn) {
+            const badge = el.createSpan({ cls: "ntg-col-badge" }).createSpan({
+                cls: `ntg-window-badge${showWindowId ? "" : " ntg-badge-empty"}${showWindowId && isMain ? " ntg-badge-main" : ""}${isCurrentPosition ? " ntg-badge-current" : ""}`,
+                text: showWindowId ? getWindowIdentity(info) : "",
             });
+            const windowLabel = showWindowId
+                ? (isMain ? "Main window" : `Pop-out window ${getSessionWindowIndex(info)}`)
+                : "";
+            const label = [windowLabel, isCurrentPosition ? positionLabel : ""].filter(Boolean).join("; ");
+            if (label) {
+                badge.setAttribute("aria-label", label);
+                badge.setAttribute("title", label);
+            }
         }
 
         const colContent = el.createSpan({ cls: "ntg-col-content" });
@@ -1046,35 +1059,17 @@ export default class NextTabGroupPlugin extends Plugin {
         if (secondary) colContent.createSpan({ cls: "ntg-desc-separator", text: "·" });
         colContent.createSpan({ cls: "ntg-desc-secondary ntg-nav-secondary" }).setText(secondary);
         appendFileExtensionTag(colContent, filePath);
-
-        if (!showWindowId) return;
-        const colStatus = el.createSpan({ cls: "ntg-col-status ntg-col-status-fit" });
-        const pillClass = (text: string) =>
-            text === "HERE · MAIN" ? "ntg-pill-here-main" : text === "MAIN" ? "ntg-pill-main" : "ntg-pill-here";
-        // Invisible sizers make every row's status column as wide as the widest pill
-        // this list can show, so the column and the extension tags before it stay on
-        // one vertical without the slack of a fixed width. HERE · MAIN only exists
-        // when the current window is the main one; then no other row has a pill.
-        const currentIsMain = this.isMainLeaf(this.getActiveLeafInFocusedWindow());
-        for (const text of currentIsMain ? ["HERE · MAIN"] : ["HERE", "MAIN"]) {
-            colStatus.createSpan({ cls: "ntg-pill-sizer", text }).setAttribute("aria-hidden", "true");
-        }
-        const status = isCurrent ? (isMain ? "HERE · MAIN" : "HERE") : (isMain ? "MAIN" : "");
-        if (status) {
-            colStatus.createSpan({ cls: `ntg-status-pill ${pillClass(status)}`, text: status });
-        }
     }
 
     private renderTabGroupSuggestion(
         group: TabGroupInfo,
         el: HTMLElement,
-        showGroup: boolean,
+        showTabCount: boolean,
         showWindow: boolean,
         match?: FuzzyMatch<TabGroupInfo>,
     ): void {
         const title = group.representative.getDisplayText() || "Untitled tab";
 
-        const location = this.getTabGroupLocation(group);
         const search = this.groupSearch(group);
         const matches = mapFuzzyMatchesToDisplayText(
             search.text,
@@ -1083,16 +1078,22 @@ export default class NextTabGroupPlugin extends Plugin {
             match?.match.matches ?? [],
         );
 
-        const parts: string[] = [];
-        if (showGroup) {
-            const count =
-                `${group.leaves.length} ` +
-                `tab${group.leaves.length === 1 ? "" : "s"}`;
-            // The command already says "group"; drop the word from each row.
-            parts.push(`${this.shortGroupLocation(location)} · ${count}`);
-        }
+        const tabCount = group.leaves.length;
+        const count = showTabCount ? `${tabCount} tab${tabCount === 1 ? "" : "s"}` : "";
 
-        this.renderGridRow(el, group.representative, group.window, title, matches, parts.join(" · "), undefined, showWindow);
+        this.renderGridRow(
+            el,
+            group.representative,
+            group.window,
+            title,
+            matches,
+            count,
+            undefined,
+            showWindow,
+            true,
+            group.isCurrentGroup,
+            "current tab group",
+        );
         renderJoinedHits(el, search, match?.match.matches ?? []);
     }
 
@@ -1105,7 +1106,7 @@ export default class NextTabGroupPlugin extends Plugin {
             `${item.groups.length} ` +
             `group${item.groups.length === 1 ? "" : "s"}`;
         const recent = item.representative.getDisplayText() || "Untitled tab";
-        // The number badge and the HERE/MAIN pills already identify the
+        // The identity tile and current-position dot already identify the
         // window, so no "Main window" / "Pop-out N" text.
 
         const search = this.windowSearch(item);
@@ -1206,6 +1207,24 @@ export default class NextTabGroupPlugin extends Plugin {
                 getTargets: (chosen) => this.collectHighlightTargets(chosen, currentWinInfo, model.windows),
                 nothingCheckedNotice: 'No windows checked to collect.',
                 windowRing: this.settings.switchLeftRightNavigation ? (wins) => this.getRingWindows(wins) : undefined,
+                getSummary: (chosen) => {
+                    if (chosen.some((choice) => choice.kind === 'all')) {
+                        return 'Destination: Main window (M)';
+                    }
+                    const selected = chosen.filter(
+                        (choice): choice is Extract<CollectChoice, { kind: 'current' | 'window' }> =>
+                            choice.kind === 'current' || choice.kind === 'window',
+                    );
+                    if (selected.length === 0) return 'No windows selected.';
+                    const destination = selected.length === 1
+                        ? selected[0].winInfo
+                        : (selected.find((choice) => choice.winInfo.isMainWindow)?.winInfo
+                            ?? selected.find((choice) => choice.winInfo.isCurrentWindow)?.winInfo
+                            ?? selected[0].winInfo);
+                    return destination.isMainWindow
+                        ? 'Destination: Main window (M)'
+                        : `Destination: Pop-out ${getWindowIdentity(destination)}`;
+                },
             },
         ).open();
     }
@@ -1707,7 +1726,7 @@ export default class NextTabGroupPlugin extends Plugin {
             const kept = leaves.find((l) => !removedIds.has(this.getLeafId(l)));
             const keptInfo = kept ? model.windows.find((w) => w.window === this.getWindowForLeaf(kept)) : undefined;
             if (keptInfo && model.windows.length > 1) {
-                parts.push(`keeps the copy in window ${getSessionWindowIndex(keptInfo)}`);
+                parts.push(`keeps the copy in window ${getWindowIdentity(keptInfo)}`);
             } else if (kept) {
                 parts.push('keeps one copy');
             }
@@ -1807,7 +1826,7 @@ export default class NextTabGroupPlugin extends Plugin {
             id: 'window',
             kind: 'window',
             label: 'This window',
-            badge: currentWin ? String(getSessionWindowIndex(currentWin)) : 'W',
+            badge: currentWin ? getWindowIdentity(currentWin) : 'W',
             winInfo: currentWin,
             leaves: windowLeaves,
             confirmKey: 'confirmDedupeAllGroups',
@@ -1937,28 +1956,26 @@ export default class NextTabGroupPlugin extends Plugin {
             if (!withWindow) return title;
             const win = this.getWindowForLeaf(leaf);
             const info = model.windows.find((w) => w.window === win);
-            return info ? `${title} (window ${getSessionWindowIndex(info)})` : title;
+            return info ? `${title} (window ${getWindowIdentity(info)})` : title;
         };
         const firstNonEmpty = pickerScopes.findIndex((s) => s.removeCount > 0);
         const rows: ScopeChoice[] = pickerScopes.map((scope, i) => {
-            const isMain = Boolean(scope.winInfo?.isMainWindow);
             const isHere = scope.kind === 'window' && Boolean(scope.winInfo);
-            // Window numbers and HERE/MAIN only disambiguate with 2+ windows.
+            // Window identity is omitted for single-window scopes; position stays distinct.
             const multi = model.windows.length > 1;
-            const status = !multi ? undefined : isHere && isMain ? 'HERE · MAIN' : isHere ? 'HERE' : isMain ? 'MAIN' : undefined;
             const single = !multi && scope.kind === 'window';
             return {
                 kind: 'scope' as const,
                 id: scope.id,
-                // The number badge and HERE/MAIN pill already name the window, so a
-                // window row's text says what it holds instead of repeating its name.
+                // The identity tile names the window, so a window row says what it holds.
                 label: scope.kind === 'window' || scope.kind === 'other-window' ? this.describeWindowScope(scope) : scope.label,
                 // Enter acts on the first row that would close something.
                 checked: i === Math.max(0, firstNonEmpty),
-                badge: single ? '⧉' : scope.badge,
+                badge: single ? '' : scope.badge,
                 winInfo: scope.kind === 'window' || scope.kind === 'other-window' ? scope.winInfo : undefined,
+                showWindowIdentity: !scope.winInfo || multi,
+                isCurrentPosition: isHere,
                 searchTitles: scope.leaves.map((l) => l.getDisplayText()),
-                status,
                 detail: scope.removeCount > 0 ? `${scope.removeCount} to close` : 'no duplicates inside',
                 items: [
                     ...scope.removed.map((l) => ({ kind: 'close' as const, text: leafName(l, spansWindows(scope)), path: this.getLeafFileKey(l) })),
@@ -2249,7 +2266,7 @@ export default class NextTabGroupPlugin extends Plugin {
             "Select a tab",
             (tab) => this.getTabSearchText(tab),
             (tab) => this.focusLeafAndWindow(tab.leaf),
-            (tab, el, match) => this.renderTabSuggestion(tab, el, showGroup, multipleWindows, match),
+            (tab, el, match) => this.renderTabSuggestion(tab, el, showGroup, multipleWindows, match, activeLeaf),
             initialIndex,
             (tab) => this.getLeafFileKey(tab.leaf),
             (tab) => this.switchTargets(tab.leaf, showGroup, multipleWindows),
@@ -2308,7 +2325,7 @@ export default class NextTabGroupPlugin extends Plugin {
 
         const multipleWindows =
             model.windows.length > 1;
-        const showGroup = model.groups.length > 1;
+        const showTabCount = model.groups.length > 1;
 
         new NavigationSuggestModal(
             this.app,
@@ -2316,7 +2333,7 @@ export default class NextTabGroupPlugin extends Plugin {
             "Select a tab group",
             (group) => this.groupSearch(group).text,
             (group) => this.activateTabGroup(group.group, group.representative),
-            (group, el, match) => this.renderTabGroupSuggestion(group, el, showGroup, multipleWindows, match),
+            (group, el, match) => this.renderTabGroupSuggestion(group, el, showTabCount, multipleWindows, match),
             this.firstNonActiveIndex(
                 orderedGroups,
                 (group) =>

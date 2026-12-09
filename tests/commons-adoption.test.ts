@@ -17,7 +17,7 @@ describe('Phase 1b owner-window cleanup', () => {
         expect(() => plugin.startDiagnostics()).not.toThrow();
     });
 
-    it('uses model identity for numbering, MAIN marks and search even when it differs from the global window', () => {
+    it('uses model identity for the main marker and pop-out numbering even when it differs from the global window', () => {
         resetSessionWindowIndices();
         const doc = document.implementation.createHTMLDocument('popout');
         const win = { document: doc } as Window;
@@ -33,8 +33,9 @@ describe('Phase 1b owner-window cleanup', () => {
         const plugin = createPlugin(new MockApp()) as any;
         const mainRow = doc.createElement('div');
         plugin.renderWindowSuggestion(main, mainRow);
-        expect(mainRow.querySelector('.ntg-window-badge')?.textContent).toBe('1');
-        expect(mainRow.querySelector('.ntg-status-pill')?.textContent).toBe('HERE · MAIN');
+        expect(mainRow.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+        expect(mainRow.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-main')).toBe(true);
+        expect(mainRow.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
         const popRow = doc.createElement('div');
         plugin.renderWindowSuggestion(pop, popRow);
         expect(popRow.querySelector('.ntg-window-badge')?.textContent).toBe('2');
