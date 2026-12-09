@@ -1,5 +1,6 @@
 import { App, Notice, SuggestModal, WorkspaceLeaf } from 'obsidian';
-import { isLeafDetached } from 'commons/workspace';
+import { getLeafFileKey, isLeafDetached } from 'commons/workspace';
+import { applyFilePageColor } from 'commons/color';
 import { ownerWindow, setTimeoutIn } from 'commons/windows';
 import { addPickerHeader, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from '../utils/modal';
 import type { WindowInfo } from '../../main';
@@ -28,7 +29,7 @@ export interface ScopeChoice {
     /** Optional status pill text (e.g. "HERE", "MAIN", "HERE · MAIN"). */
     status?: string;
     /** Indented sub-lines listed under the row (e.g. tabs that will be closed). */
-    items?: Array<{ kind: 'close' | 'keep'; text: string }>;
+    items?: Array<{ kind: 'close' | 'keep'; text: string; path?: string | null }>;
     /** Titles of the tabs this row's scope covers; what typing in the filter searches. */
     searchTitles?: string[];
     /** The window this row stands for, if any (enables Left/Right and window hover). */
@@ -1021,7 +1022,8 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
                 const maxItems = 6;
                 const list = colContent.createDiv({ cls: 'ntg-scope-items' });
                 for (const item of choice.items.slice(0, maxItems)) {
-                    list.createDiv({ cls: `ntg-scope-item ntg-scope-item-${item.kind}`, text: (item.kind === 'close' ? '✕ ' : '✓ keeps ') + item.text });
+                    const row = list.createDiv({ cls: `ntg-scope-item ntg-scope-item-${item.kind}`, text: item.kind === 'close' ? '✕ ' : '✓ keeps ' });
+                    applyFilePageColor(this.app, row.createSpan({ text: item.text }), item.path);
                 }
                 if (choice.items.length > maxItems) {
                     list.createDiv({ cls: 'ntg-scope-item ntg-scope-item-more', text: `+${choice.items.length - maxItems} more` });
@@ -1037,7 +1039,8 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             const counts = `${tabs} tab${tabs === 1 ? '' : 's'} · ${groups} group${groups === 1 ? '' : 's'}`;
             colContent.addClass('ntg-col-content-multiline');
             colContent.title = `${choice.winInfo.representative.getDisplayText() || 'Untitled'} — ${counts}`;
-            colContent.createSpan({ cls: 'ntg-desc-primary', text: details.primaryTitle });
+            const primary = colContent.createSpan({ cls: 'ntg-desc-primary', text: details.primaryTitle });
+            applyFilePageColor(this.app, primary, choice.winInfo.representative ? getLeafFileKey(choice.winInfo.representative) : null);
             colContent.createSpan({ cls: 'ntg-window-count', text: counts });
         }
 

@@ -25,6 +25,7 @@ import type { LeafLocation, TabEntry, TabGroup } from 'commons/workspace';
 import { forEachWindow, ownerWindow, setTimeoutIn } from 'commons/windows';
 import { raiseWindow } from 'commons/os';
 import { applyModalAppearance } from 'commons/modal';
+import { applyFilePageColor } from 'commons/color';
 
 export { ringOrder, windowScreenRect, cyclicNeighbor, neighborInTabStrip };
 export type { Rect };
@@ -1001,6 +1002,7 @@ export default class NextTabGroupPlugin extends Plugin {
             cls: "ntg-desc-primary ntg-nav-primary data-link-text",
         });
         renderHighlightedText(primary, title, matches);
+        applyFilePageColor(this.app, primary, filePath);
         if (secondary) colContent.createSpan({ cls: "ntg-desc-separator", text: "·" });
         colContent.createSpan({ cls: "ntg-desc-secondary ntg-nav-secondary" }).setText(secondary);
 
@@ -1741,6 +1743,7 @@ export default class NextTabGroupPlugin extends Plugin {
                 const name = doc.createElement('span');
                 name.classList.add('ntg-dedupe-name');
                 name.textContent = this.basename(entry.file);
+                applyFilePageColor(this.app, name, entry.file);
                 li.appendChild(name);
 
                 const tail = doc.createElement('span');
@@ -1962,8 +1965,8 @@ export default class NextTabGroupPlugin extends Plugin {
                 status,
                 detail: scope.removeCount > 0 ? `${scope.removeCount} to close` : 'no duplicates inside',
                 items: [
-                    ...scope.removed.map((l) => ({ kind: 'close' as const, text: leafName(l, spansWindows(scope)) })),
-                    ...scope.kept.map((l) => ({ kind: 'keep' as const, text: leafName(l, model.windows.length > 1) })),
+                    ...scope.removed.map((l) => ({ kind: 'close' as const, text: leafName(l, spansWindows(scope)), path: this.getLeafFileKey(l) })),
+                    ...scope.kept.map((l) => ({ kind: 'keep' as const, text: leafName(l, model.windows.length > 1), path: this.getLeafFileKey(l) })),
                 ],
             };
         });
@@ -2684,6 +2687,7 @@ class NavigationSuggestModal<T> extends FuzzySuggestModal<T> {
         }
 
         el.setText(this.getItemText(match.item));
+        applyFilePageColor(this.app, el, this.getFilePath?.(match.item));
     }
 
     onChooseItem(item: T): void {

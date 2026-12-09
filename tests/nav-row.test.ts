@@ -3,6 +3,7 @@ import type { App, WorkspaceLeaf } from 'obsidian';
 import NextTabGroupPlugin, { type FuzzyMatch } from '../main.ts';
 import {
     MockApp,
+    MockTFile,
     MockWorkspaceContainer,
     MockWorkspaceLeaf,
     MockWorkspaceParent,
@@ -226,6 +227,38 @@ describe('tab group row metadata', () => {
 
         const highlight = el.querySelector('.ntg-nav-primary .suggestion-highlight');
         expect(highlight).toBeNull();
+    });
+});
+
+describe('page color on row titles', () => {
+    it('colors the title of a note that Page Color Prop colors, and leaves others uncolored', () => {
+        const app = new MockApp();
+        const files = new Map(['ai.md', 'plain.md'].map((p) => [p, new MockTFile(p)]));
+        Object.assign(app.vault, { getAbstractFileByPath: (p: string) => files.get(p) ?? null });
+        Object.assign(app, {
+            plugins: {
+                getPlugin: (id: string) => id === 'page-color-prop'
+                    ? { getFileColor: (f: MockTFile) => (f.path === 'ai.md' ? '#0e9afd' : null) }
+                    : null,
+            },
+        });
+        const plugin = createPlugin(app);
+        const container = new MockWorkspaceContainer('root', window);
+        const render = (path: string) => {
+            const group = makeGroup(container, {
+                leaves: [new MockWorkspaceLeaf(path).setId(path)],
+                isCurrentGroup: false,
+                relativeLabel: 'Left group',
+            });
+            const el = rowEl();
+            plugin.renderTabGroupSuggestion(group, el, true, false);
+            return el.querySelector<HTMLElement>('.ntg-nav-primary')!;
+        };
+
+        const colored = render('ai.md');
+        expect(colored.style.color).toBe('rgb(14, 154, 253)');
+        expect(colored.style.getPropertyValue('--page-color')).toBe('#0e9afd');
+        expect(render('plain.md').style.color).toBe('');
     });
 });
 
