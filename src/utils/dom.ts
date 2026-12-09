@@ -24,3 +24,21 @@ export function updateElementPathDatasets(
 
     el.classList.add('data-link-text');
 }
+
+/**
+ * Appends a file-explorer style extension tag (e.g. "HTML") after a file
+ * title, for every file type except Markdown, as Obsidian's navigator does.
+ */
+export function appendFileExtensionTag(
+    parent: HTMLElement,
+    filePath: string | null | undefined,
+): void {
+    const name = filePath?.slice(filePath.lastIndexOf('/') + 1) ?? '';
+    const dot = name.lastIndexOf('.');
+    const extension = dot > 0 ? name.slice(dot + 1) : '';
+    if (!extension || extension.toLowerCase() === 'md') return;
+    const tag = parent.ownerDocument.createElement('span');
+    tag.className = 'ntg-file-ext';
+    tag.textContent = extension.toUpperCase();
+    parent.appendChild(tag);
+}

@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach } from 'vitest';
-import { updateElementPathDatasets } from '../src/utils/dom';
+import { appendFileExtensionTag, updateElementPathDatasets } from '../src/utils/dom';
 
 describe('updateElementPathDatasets', () => {
     let element: HTMLElement;
@@ -53,5 +53,25 @@ describe('updateElementPathDatasets', () => {
         updateElementPathDatasets(element, 'Note.md');
 
         expect(element.dataset.linkDataHref).toBe('Note');
+    });
+});
+
+describe('appendFileExtensionTag', () => {
+    const tagFor = (path: string | null) => {
+        const parent = document.createElement('div');
+        appendFileExtensionTag(parent, path);
+        return parent.querySelector('.ntg-file-ext')?.textContent ?? null;
+    };
+
+    it('tags non-Markdown files with the upper-case extension', () => {
+        expect(tagFor('Captures/Agricultural science.html')).toBe('HTML');
+        expect(tagFor('paper.pdf')).toBe('PDF');
+    });
+
+    it('adds no tag for Markdown, extensionless names or non-file views', () => {
+        expect(tagFor('Folder/Note.md')).toBeNull();
+        expect(tagFor('v1.2 notes/README')).toBeNull();
+        expect(tagFor('.hidden')).toBeNull();
+        expect(tagFor(null)).toBeNull();
     });
 });

@@ -18,6 +18,11 @@
     line-height: 1.5;
 }
 
+.ntg-dedupe-modal .ntg-dedupe-row {
+    display: flex;
+    align-items: baseline;
+}
+
 .ntg-dedupe-modal .ntg-dedupe-name {
     font-weight: 600;
     color: var(--text-accent);
@@ -303,6 +308,12 @@ body.theme-dark {
     margin-right: 12px;
 }
 
+/* The gap only separates content from a following status column; without one,
+ * keep the right inset equal to the row's left padding. */
+.ntg-col-content:last-child {
+    margin-right: 0;
+}
+
 .ntg-desc-primary {
     color: var(--text-normal);
     font-size: var(--font-ui-small, 13px);
@@ -311,6 +322,23 @@ body.theme-dark {
     text-overflow: ellipsis;
     white-space: nowrap;
     flex-shrink: 1;
+}
+
+/* Non-Markdown extension tag, right-aligned like the file explorer's. It is
+ * the last item of a flex row, so the auto margin pushes it to the edge. It
+ * deliberately avoids Obsidian's .nav-file-tag, whose end padding would inset
+ * the text from the column edge that other rows' text reaches. */
+.ntg-file-ext {
+    flex-shrink: 0;
+    margin-inline-start: auto;
+    /* Cancel the trailing letter-spacing so the last glyph meets the edge. */
+    margin-inline-end: -0.05em;
+    padding-inline-start: var(--size-4-2, 8px);
+    color: var(--text-faint);
+    font-size: var(--font-ui-smaller, 12px);
+    font-weight: var(--font-semibold, 600);
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
 }
 
 .ntg-desc-separator {
@@ -351,8 +379,29 @@ body.theme-dark {
     box-sizing: border-box;
 }
 
+/* Switch pickers: as wide as the widest pill the list can show. Hidden sizer
+ * pills and the real pill share one grid cell (see renderGridRow). */
+.ntg-col-status.ntg-col-status-fit {
+    width: auto;
+    min-width: 0;
+    max-width: none;
+    flex: 0 0 auto;
+    display: grid;
+    justify-items: end;
+}
+
+.ntg-col-status-fit > * {
+    grid-area: 1 / 1;
+}
+
+.ntg-pill-sizer {
+    visibility: hidden;
+    border: 1px solid transparent;
+}
+
 /* Section 4: Reversed visual emphasis for HERE and MAIN status pills */
-.ntg-status-pill {
+.ntg-status-pill,
+.ntg-pill-sizer {
     font-size: 10px;
     font-weight: var(--font-semibold, 600);
     letter-spacing: 0.04em;
@@ -500,6 +549,12 @@ body.theme-dark {
 .ntg-scope-item {
     white-space: normal;
     overflow-wrap: anywhere;
+}
+
+.ntg-scope-item:has(> .ntg-file-ext) {
+    display: flex;
+    align-items: baseline;
+    column-gap: 0.3em;
 }
 
 .ntg-scope-item-more {

@@ -5,6 +5,7 @@ import { ownerWindow, setTimeoutIn } from 'commons/windows';
 import { addPickerHeader, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from '../utils/modal';
 import type { WindowInfo } from '../../main';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
+import { appendFileExtensionTag } from '../utils/dom';
 import { matchParts, renderMatchingTitles, statusWords, uniqueTitles, type SearchPart } from '../utils/search';
 
 export type CollectChoice =
@@ -1024,6 +1025,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
                 for (const item of choice.items.slice(0, maxItems)) {
                     const row = list.createDiv({ cls: `ntg-scope-item ntg-scope-item-${item.kind}`, text: item.kind === 'close' ? '✕ ' : '✓ keeps ' });
                     applyFilePageColor(this.app, row.createSpan({ text: item.text }), item.path);
+                    appendFileExtensionTag(row, item.path);
                 }
                 if (choice.items.length > maxItems) {
                     list.createDiv({ cls: 'ntg-scope-item ntg-scope-item-more', text: `+${choice.items.length - maxItems} more` });
@@ -1040,7 +1042,9 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             colContent.addClass('ntg-col-content-multiline');
             colContent.title = `${choice.winInfo.representative.getDisplayText() || 'Untitled'} — ${counts}`;
             const primary = colContent.createSpan({ cls: 'ntg-desc-primary', text: details.primaryTitle });
-            applyFilePageColor(this.app, primary, choice.winInfo.representative ? getLeafFileKey(choice.winInfo.representative) : null);
+            const representativePath = choice.winInfo.representative ? getLeafFileKey(choice.winInfo.representative) : null;
+            applyFilePageColor(this.app, primary, representativePath);
+            appendFileExtensionTag(colContent, representativePath);
             colContent.createSpan({ cls: 'ntg-window-count', text: counts });
         }
 

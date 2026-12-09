@@ -9,7 +9,7 @@ import {
     WorkspaceLeaf,
 } from 'obsidian';
 import type { App, SettingDefinitionItem, WorkspaceParent } from 'obsidian';
-import { updateElementPathDatasets } from './src/utils/dom';
+import { appendFileExtensionTag, updateElementPathDatasets } from './src/utils/dom';
 import { registerEmacsMotionKeys, mapFuzzyMatchesToDisplayText, renderHighlightedText, addPickerHeader, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from './src/utils/modal';
 import type { CollectChoice } from './src/ui/collect-tabs-modal';
 import { CollectTabsModal, describeWindow as formatWindowDescription, getSessionWindowIndex } from './src/ui/collect-tabs-modal';
@@ -1005,13 +1005,23 @@ export default class NextTabGroupPlugin extends Plugin {
         applyFilePageColor(this.app, primary, filePath);
         if (secondary) colContent.createSpan({ cls: "ntg-desc-separator", text: "·" });
         colContent.createSpan({ cls: "ntg-desc-secondary ntg-nav-secondary" }).setText(secondary);
+        appendFileExtensionTag(colContent, filePath);
 
         if (!showWindowId) return;
-        const colStatus = el.createSpan({ cls: "ntg-col-status" });
+        const colStatus = el.createSpan({ cls: "ntg-col-status ntg-col-status-fit" });
+        const pillClass = (text: string) =>
+            text === "HERE · MAIN" ? "ntg-pill-here-main" : text === "MAIN" ? "ntg-pill-main" : "ntg-pill-here";
+        // Invisible sizers make every row's status column as wide as the widest pill
+        // this list can show, so the column and the extension tags before it stay on
+        // one vertical without the slack of a fixed width. HERE · MAIN only exists
+        // when the current window is the main one; then no other row has a pill.
+        const currentIsMain = this.isMainLeaf(this.getActiveLeafInFocusedWindow());
+        for (const text of currentIsMain ? ["HERE · MAIN"] : ["HERE", "MAIN"]) {
+            colStatus.createSpan({ cls: "ntg-pill-sizer", text }).setAttribute("aria-hidden", "true");
+        }
         const status = isCurrent ? (isMain ? "HERE · MAIN" : "HERE") : (isMain ? "MAIN" : "");
         if (status) {
-            const cls = status === "HERE · MAIN" ? "ntg-pill-here-main" : status === "MAIN" ? "ntg-pill-main" : "ntg-pill-here";
-            colStatus.createSpan({ cls: `ntg-status-pill ${cls}`, text: status });
+            colStatus.createSpan({ cls: `ntg-status-pill ${pillClass(status)}`, text: status });
         }
     }
 
@@ -1739,18 +1749,25 @@ export default class NextTabGroupPlugin extends Plugin {
                 const li = doc.createElement('li');
                 li.classList.add('ntg-dedupe-item');
                 list.appendChild(li);
+                // Flex row: inline name + locations text, then the extension tag on the right margin.
+                const row = doc.createElement('div');
+                row.classList.add('ntg-dedupe-row');
+                li.appendChild(row);
+                const text = doc.createElement('span');
+                row.appendChild(text);
 
                 const name = doc.createElement('span');
                 name.classList.add('ntg-dedupe-name');
-                name.textContent = this.basename(entry.file);
+                name.textContent = this.basename(entry.file).replace(/\.[^.]+$/, '');
                 applyFilePageColor(this.app, name, entry.file);
-                li.appendChild(name);
+                text.appendChild(name);
 
                 const tail = doc.createElement('span');
                 tail.classList.add('ntg-dedupe-locations');
                 const tabWord = entry.count === 1 ? 'tab' : 'tabs';
                 tail.textContent = ` (${entry.count} ${tabWord} removed: ${entry.parts.join(', ')})`;
-                li.appendChild(tail);
+                text.appendChild(tail);
+                appendFileExtensionTag(row, entry.file);
             }
         }
 

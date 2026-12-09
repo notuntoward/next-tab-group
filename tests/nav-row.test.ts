@@ -54,7 +54,7 @@ type AugmentedEl = HTMLElement & {
     addClass(cls: string): void;
     setText(text: string): void;
     createDiv(opts: { cls: string }): AugmentedEl;
-    createSpan(opts?: { cls: string }): AugmentedEl;
+    createSpan(opts?: { cls?: string; text?: string }): AugmentedEl;
 };
 
 function augment(el: HTMLElement): AugmentedEl {
@@ -76,8 +76,9 @@ function augment(el: HTMLElement): AugmentedEl {
         this.appendChild(child);
         return augment(child);
     };
-    a.createSpan = function (this: HTMLElement, opts?: { cls: string }) {
+    a.createSpan = function (this: HTMLElement, opts?: { cls?: string; text?: string }) {
         const child = document.createElement('span');
+        if (opts?.text) child.textContent = opts.text;
         if (opts?.cls) {
             for (const cls of opts.cls.split(' ')) {
                 if (cls) child.classList.add(cls);
@@ -230,6 +231,29 @@ describe('tab group row metadata', () => {
     });
 });
 
+describe('file extension tag on row titles', () => {
+    it('shows the extension after the title of a non-Markdown tab only', () => {
+        const plugin = createPlugin(new MockApp());
+        const container = new MockWorkspaceContainer('root', window);
+        const render = (path: string) => {
+            const group = makeGroup(container, {
+                leaves: [new MockWorkspaceLeaf(path).setId(path)],
+                isCurrentGroup: false,
+                relativeLabel: 'Left group',
+            });
+            const el = rowEl();
+            plugin.renderTabGroupSuggestion(group, el, true, false);
+            const tag = el.querySelector('.ntg-col-content .ntg-file-ext');
+            // Last in the row so its auto margin pins it to the right edge.
+            if (tag) expect(tag.nextElementSibling).toBeNull();
+            return tag?.textContent ?? null;
+        };
+
+        expect(render('Captures/Luther Burbank.html')).toBe('HTML');
+        expect(render('Note.md')).toBeNull();
+    });
+});
+
 describe('page color on row titles', () => {
     it('colors the title of a note that Page Color Prop colors, and leaves others uncolored', () => {
         const app = new MockApp();
@@ -292,6 +316,27 @@ describe('window row metadata', () => {
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent;
         expect(primary).toBe('Note-02.md');
         expect(secondary).toBe('2 groups');
+    });
+
+    it('sizes the status column to the widest pill the list can show, with one visible pill', () => {
+        const rep = new MockWorkspaceLeaf('Other.md').setId('rep');
+        const group = makeGroup(container, { leaves: [rep], isCurrentGroup: false, relativeLabel: 'Left group' });
+        const item: WindowInfo = {
+            window: {} as Window,
+            groups: [group],
+            representative: rep as unknown as WorkspaceLeaf,
+            lastActive: 0,
+            label: 'Pop-out',
+            isCurrentWindow: true,
+        };
+
+        const el = rowEl();
+        plugin.renderWindowSuggestion(item, el);
+
+        const status = el.querySelector('.ntg-col-status-fit')!;
+        // The focused window is not the main one here, so HERE · MAIN cannot appear.
+        expect([...status.querySelectorAll('.ntg-pill-sizer')].map((s) => s.textContent)).toEqual(['HERE', 'MAIN']);
+        expect([...status.querySelectorAll('.ntg-status-pill')].map((s) => s.textContent)).toEqual(['HERE']);
     });
 
     it('renders a pop-out with most-recent tab and group count', () => {
