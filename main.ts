@@ -328,10 +328,10 @@ export default class NextTabGroupPlugin extends Plugin {
         });
 
         this.addCommand({
-            id: 'previous',
-            name: 'Previous tab group',
+            id: 'go-to-previous-tab-group',
+            name: 'Go to previous tab group',
             callback: () => {
-                this.cycleTabGroups(-1);
+                this.goToPreviousTabGroup();
             }
         });
 
@@ -379,6 +379,14 @@ export default class NextTabGroupPlugin extends Plugin {
             name: 'Switch to any tab',
             callback: () => {
                 this.switchToAnyTab();
+            }
+        });
+
+        this.addCommand({
+            id: 'toggle-previous-tab',
+            name: 'Toggle previous tab',
+            callback: () => {
+                this.togglePreviousTab();
             }
         });
 
@@ -1087,6 +1095,10 @@ export default class NextTabGroupPlugin extends Plugin {
     ): void {
         // Every row is in the active group's own window, so no window badge or pills.
         this.renderGridRow(el, leaf, this.getWindowForLeaf(leaf), leaf.getDisplayText(), match?.match.matches ?? [], "", undefined, false);
+    }
+
+    private goToPreviousTabGroup(): void {
+        this.cycleTabGroups(-1);
     }
 
     /** Steps to the next (+1, clockwise) or previous (-1) tab group on the window's ring. */
@@ -2268,7 +2280,7 @@ export default class NextTabGroupPlugin extends Plugin {
         return targets;
     }
 
-    private switchToAnyTab(): void {
+    private switchToAnyTab(togglePrevious = false): void {
         const activeLeaf = this.getActiveLeafInFocusedWindow();
         const model = this.buildNavigationModel(activeLeaf);
         const activeWindow = this.getWindowForLeaf(activeLeaf);
@@ -2288,6 +2300,16 @@ export default class NextTabGroupPlugin extends Plugin {
         const tabs = this.settings.groupSwitchByContext
             ? this.orderTabsForDisplay(model, activeWindow)
             : this.orderTabsByRecency(model);
+        const initialIndex = this.firstNonActiveIndex(
+            tabs,
+            (tab) => tab.leaf === activeLeaf,
+            (tab) => tab.lastActive,
+        );
+
+        if (togglePrevious) {
+            this.focusLeafAndWindow(tabs[initialIndex].leaf);
+            return;
+        }
 
         const multipleWindows =
             model.windows.length > 1;
@@ -2300,11 +2322,7 @@ export default class NextTabGroupPlugin extends Plugin {
             (tab) => this.getTabSearchText(tab),
             (tab) => this.focusLeafAndWindow(tab.leaf),
             (tab, el, match) => this.renderTabSuggestion(tab, el, showGroup, multipleWindows, match),
-            this.firstNonActiveIndex(
-                tabs,
-                (tab) => tab.leaf === activeLeaf,
-                (tab) => tab.lastActive,
-            ),
+            initialIndex,
             (tab) => this.getLeafFileKey(tab.leaf),
             (tab) => this.switchTargets(tab.leaf, showGroup, multipleWindows),
             this.settings.switchLeftRightNavigation
@@ -2312,6 +2330,10 @@ export default class NextTabGroupPlugin extends Plugin {
                 : undefined,
         ).withHeader({ kind: 'any-tab', title: 'Switch to any tab', hint: 'Pick any tab in any window.', icon: 'files' })
             .withKeyHints({ upDown: this.settings.groupSwitchByContext ? 'recent, by group' : 'recent', leftRight: 'neighbor tab', enter: 'switch' }).open();
+    }
+
+    private togglePreviousTab(): void {
+        this.switchToAnyTab(true);
     }
 
     private activateTabGroup(

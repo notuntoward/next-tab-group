@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import type { App, WorkspaceLeaf } from 'obsidian';
 import NextTabGroupPlugin from '../main.ts';
 import {
@@ -7,6 +7,7 @@ import {
     MockWorkspaceLeaf,
     MockWorkspaceParent,
     MockFuzzySuggestModal,
+    MockNotice,
 } from './mocks/obsidian';
 import { setLastActive } from './helpers/recency';
 
@@ -134,6 +135,118 @@ describe('switchToAnyTab', () => {
         rootContainer = new MockWorkspaceContainer('root', globalThis.window);
         windowContainer = new MockWorkspaceContainer('window', {} as Window);
         plugin = createPlugin(app);
+    });
+
+    describe('toggle previous tab command', () => {
+        let app: MockApp;
+        let plugin: TestPlugin;
+        let originalActiveWindow: Window;
+        let commands: Array<{ id: string; name: string; callback: () => void }>;
+
+        beforeEach(async () => {
+            originalActiveWindow = activeWindow;
+            app = new MockApp();
+            plugin = createPlugin(app);
+            await plugin.onload();
+            commands = (plugin as unknown as { commands: typeof commands }).commands;
+            MockNotice.notices = [];
+        });
+
+        afterEach(() => {
+            globalThis.activeWindow = originalActiveWindow;
+            vi.restoreAllMocks();
+        });
+
+        it('registers the renamed previous group command and removes its old ID', () => {
+            const command = commands.find((entry) => entry.id === 'go-to-previous-tab-group')!;
+            const cycle = vi.spyOn(plugin as unknown as { cycleTabGroups: (direction: number) => void }, 'cycleTabGroups');
+            expect(command.name).toBe('Go to previous tab group');
+            expect(commands.some((command) => command.id === 'previous')).toBe(false);
+            command.callback();
+            expect(cycle).toHaveBeenCalledWith(-1);
+        });
+
+        it.each([true, false])('matches the picker and toggles across windows (grouped: %s)', (grouped) => {
+            const main = new MockWorkspaceContainer('root', window);
+            const popupWindow = { focus: vi.fn(() => { globalThis.activeWindow = popupWindow; }) } as unknown as Window;
+            vi.spyOn(window, 'focus').mockImplementation(() => { globalThis.activeWindow = window; });
+            const popup = new MockWorkspaceContainer('window', popupWindow);
+            const mainGroup = new MockWorkspaceParent(main);
+            const popupGroup = new MockWorkspaceParent(popup);
+            const current = leaf('current', 'Current.md', mainGroup, main);
+            const other = leaf('other', 'Other.md', mainGroup, main);
+            const previous = leaf('previous', 'Previous.md', popupGroup, popup);
+            app.workspace.rootLeaves = [current, other];
+            app.workspace.allLeaves = [current, other, previous];
+            globalThis.activeWindow = window;
+            plugin.settings.groupSwitchByContext = grouped;
+            setLastActive(plugin, 'other', 100);
+            setLastActive(plugin, 'previous', 200);
+            setLastActive(plugin, 'current', 300);
+            app.workspace.setActiveLeaf(current);
+
+            const originalSetActive = app.workspace.setActiveLeaf.bind(app.workspace);
+            let time = 400;
+            vi.spyOn(Date, 'now').mockImplementation(() => ++time);
+            vi.spyOn(app.workspace, 'setActiveLeaf').mockImplementation((target, opts) => {
+                originalSetActive(target, opts);
+                app.workspace.trigger('active-leaf-change', target);
+            });
+
+            let captured: MockFuzzySuggestModal<TabInfo> | undefined;
+            const open = vi.spyOn(MockFuzzySuggestModal.prototype, 'open').mockImplementation(function (this: MockFuzzySuggestModal<TabInfo>) {
+                captured = this;
+            });
+            plugin.switchToAnyTab();
+            const index = (captured as unknown as { initialIndex: number }).initialIndex;
+            expect(captured!.getItems()[index].leaf).toBe(asLeaf(previous));
+            open.mockClear();
+
+            const toggle = commands.find((command) => command.id === 'toggle-previous-tab')!;
+            expect(toggle.name).toBe('Toggle previous tab');
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(previous);
+            expect(popupWindow.focus).toHaveBeenCalled();
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(current);
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(previous);
+            app.workspace.setActiveLeaf(other);
+            globalThis.activeWindow = window;
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(previous);
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(other);
+            expect(open).not.toHaveBeenCalled();
+        });
+
+        it('notifies without opening a picker when no other editor tab exists', () => {
+            const toggle = commands.find((command) => command.id === 'toggle-previous-tab')!;
+            const open = vi.spyOn(MockFuzzySuggestModal.prototype, 'open');
+            toggle.callback();
+            expect(MockNotice.notices.map((notice) => notice.message)).toEqual(['No editor tabs to switch to.']);
+
+            const container = new MockWorkspaceContainer('root', window);
+            const group = new MockWorkspaceParent(container);
+            const only = leaf('only', 'Only.md', group, container);
+            app.workspace.allLeaves = [only];
+            app.workspace.rootLeaves = [only];
+            app.workspace.setActiveLeaf(only);
+            toggle.callback();
+            expect(MockNotice.notices.map((notice) => notice.message)).toEqual([
+                'No editor tabs to switch to.',
+                'There is only one tab open.',
+            ]);
+            expect(app.workspace.activeLeaf).toBe(only);
+            expect(open).not.toHaveBeenCalled();
+
+            const second = leaf('second', 'Second.md', group, container);
+            app.workspace.allLeaves.push(second);
+            app.workspace.rootLeaves.push(second);
+            toggle.callback();
+            expect(app.workspace.activeLeaf).toBe(second);
+            expect(open).not.toHaveBeenCalled();
+        });
     });
 
 

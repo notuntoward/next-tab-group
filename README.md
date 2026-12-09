@@ -42,6 +42,12 @@ Order: Top L -> Top R -> Bot L -> Bot R -> Top L -> ...
 
 The command remembers which tab was active in each group, so switching between groups restores your previous position. Use this when you have a split workspace and want to quickly move focus between panes without reaching for the mouse.
 
+## Go to previous tab group
+
+**Command ID:** `go-to-previous-tab-group`
+
+Cycles through tab groups in the reverse direction, within the current window. This replaces the previous `previous` command ID, so any hotkey assigned to it must be reassigned.
+
 ## Collect Tabs to Window
 
 **Command ID:** `collect-tabs-to-window`
@@ -188,6 +194,12 @@ Opens a fuzzy-completion prompt listing **every editor tab across all windows**,
 By default results are clustered by window and then tab group (freshest first). Disable **Settings → Next Tab Group → Group results by tab group and window** to list every tab in a single pure recency order instead.
 
 All fuzzy-completion modals in this plugin support Emacs-style motion keys: **Ctrl+F** / **Ctrl+B** move the input cursor right / left, and **Ctrl+N** / **Ctrl+P** move the selection down / up.
+
+## Toggle previous tab
+
+**Command ID:** `toggle-previous-tab`
+
+Immediately switches to the most recently visited other editor tab, including in another window. Run it again to return to the tab you just left, without opening a picker.
 
 ## Switch to Tab Group
 
