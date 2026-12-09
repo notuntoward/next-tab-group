@@ -6,6 +6,7 @@ import {
     Plugin,
     PluginSettingTab,
     Setting,
+    setIcon,
     WorkspaceLeaf,
 } from 'obsidian';
 import type { App, SettingDefinitionItem, WorkspaceParent } from 'obsidian';
@@ -320,8 +321,59 @@ export default class NextTabGroupPlugin extends Plugin {
         });
 
         this.addCommand({
+            id: 'preview-icon-sets',
+            name: 'Preview icon sets',
+            callback: () => {
+                const [collect, dedupe, tabGroup] = ["combine", "copy-minus", "layout-panel-top"];
+                const tabChoices = ["gallery-horizontal", "file-symlink", "bring-to-front", "arrow-right-left"];
+                const winChoices = ["picture-in-picture-2", "square-arrow-out-up-right", "external-link", "bring-to-front"];
+
+                const sets: [string, string[]][] = [];
+                let n = 1;
+                for (const tab of tabChoices) {
+                    for (const win of winChoices) {
+                        if (tab === win) continue;
+                        sets.push([`#${n++}`, [collect, dedupe, tab, tabGroup, win]]);
+                    }
+                }
+
+                const el = activeDocument.body.createDiv({
+                    attr: {
+                        style:
+                            "position:fixed;top:30px;left:30px;z-index:9999;max-height:85vh;overflow-y:auto;background:var(--background-primary);border:1px solid var(--background-modifier-border);padding:16px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);",
+                    },
+                });
+                el.onclick = () => el.remove();
+
+                const header = el.createDiv({
+                    attr: { style: "display:flex;align-items:center;gap:12px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--background-modifier-border);font-weight:bold;font-size:12px;" },
+                });
+                header.createSpan({ text: "Set", attr: { style: "width:36px;" } });
+                for (const col of ["Collect", "Deduplicate", "Switch tab", "Tab group", "Switch window"]) {
+                    header.createSpan({ text: col, attr: { style: "width:130px;text-align:center;" } });
+                }
+
+                for (const [label, icons] of sets) {
+                    const row = el.createDiv({
+                        attr: { style: "display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--background-modifier-border);" },
+                    });
+                    row.createSpan({ text: label, attr: { style: "width:36px;font-weight:bold;font-size:12px;" } });
+                    for (const name of icons) {
+                        const cell = row.createDiv({
+                            attr: { style: "display:flex;flex-direction:column;align-items:center;width:130px;gap:4px;" },
+                        });
+                        setIcon(cell.createSpan(), name);
+                        cell.createSpan({ text: name, attr: { style: "font-size:10px;opacity:.75;text-align:center;" } });
+                    }
+                }
+                this.register(() => el.remove());
+            }
+        });
+
+        this.addCommand({
             id: 'collect-tabs-to-window',
             name: 'Collect tabs to window',
+            icon: 'combine',
             callback: () => {
                 void this.runCollectTabsToWindow();
             }
@@ -346,6 +398,7 @@ export default class NextTabGroupPlugin extends Plugin {
         this.addCommand({
             id: 'dedupe-tabs',
             name: 'Deduplicate tabs',
+            icon: 'copy-minus',
             callback: () => {
                 void this.runDedupeTabs();
             }
@@ -353,6 +406,7 @@ export default class NextTabGroupPlugin extends Plugin {
         this.addCommand({
             id: 'switch-to-tab',
             name: 'Switch to tab',
+            icon: 'app-window',
             callback: () => {
                 this.switchToTab();
             }
@@ -369,6 +423,7 @@ export default class NextTabGroupPlugin extends Plugin {
         this.addCommand({
             id: 'switch-to-tab-group',
             name: 'Switch to tab group',
+            icon: 'layout-panel-top',
             callback: () => {
                 this.switchToTabGroup();
             }
@@ -377,6 +432,7 @@ export default class NextTabGroupPlugin extends Plugin {
         this.addCommand({
             id: 'switch-to-window',
             name: 'Switch to window',
+            icon: 'picture-in-picture-2',
             callback: () => {
                 this.switchToWindow();
             }
@@ -2200,7 +2256,7 @@ export default class NextTabGroupPlugin extends Plugin {
             this.settings.switchLeftRightNavigation
                 ? (tab, direction) => neighborInTabStrip(tabs, (t) => t.leaf, tab, direction)
                 : undefined,
-        ).withHeader({ kind: 'tab', title: 'Switch to tab', hint: 'Pick any tab in any window.', icon: 'files' })
+        ).withHeader({ kind: 'tab', title: 'Switch to tab', hint: 'Pick any tab in any window.', icon: 'app-window' })
             .withKeyHints({ upDown: this.settings.groupSwitchByContext ? 'recent, by group' : 'recent', leftRight: 'neighbor tab', enter: 'switch' }).open();
     }
 
@@ -2348,7 +2404,7 @@ export default class NextTabGroupPlugin extends Plugin {
             this.settings.switchLeftRightNavigation
                 ? (item, direction) => cyclicNeighbor(this.getRingWindows(windows), item, direction)
                 : undefined,
-        ).withHeader({ kind: 'window', title: 'Switch to window', hint: 'Pick a window to bring forward.', icon: 'app-window' })
+        ).withHeader({ kind: 'window', title: 'Switch to window', hint: 'Pick a window to bring forward.', icon: 'picture-in-picture-2' })
             .withKeyHints({ upDown: 'recent', leftRight: 'neighbor window', enter: 'switch' }).open();
     }
 

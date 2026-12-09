@@ -174,6 +174,11 @@ describe('switchToWindow', () => {
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
+        expect(captured!.modalEl.querySelector('.ntg-picker-header .ntg-picker-title')?.textContent)
+            .toBe('Switch to window');
+        expect(captured!.modalEl.querySelector('.ntg-picker-header .ntg-picker-icon')?.getAttribute('data-icon'))
+            .toBe('picture-in-picture-2');
+
         const items = captured!.getItems();
         const winItem = items.find((w) => w.representative === asLeaf(winA))!;
         captured!.onChooseItem(winItem);

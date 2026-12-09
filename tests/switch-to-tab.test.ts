@@ -141,7 +141,7 @@ describe('switchToTab', () => {
         let app: MockApp;
         let plugin: TestPlugin;
         let originalActiveWindow: Window;
-        let commands: Array<{ id: string; name: string; callback: () => void }>;
+        let commands: Array<{ id: string; name: string; icon?: string; callback: () => void }>;
 
         beforeEach(async () => {
             originalActiveWindow = activeWindow;
@@ -165,6 +165,17 @@ describe('switchToTab', () => {
             ]));
             expect(ids).not.toContain('switch-to-any-tab');
             expect(commands.find((command) => command.id === 'switch-to-tab')?.name).toBe('Switch to tab');
+        });
+
+        it('assigns the requested command palette icons', () => {
+            const icons = Object.fromEntries(commands.map(({ id, icon }) => [id, icon]));
+            expect(icons).toMatchObject({
+                'collect-tabs-to-window': 'combine',
+                'dedupe-tabs': 'copy-minus',
+                'switch-to-tab': 'app-window',
+                'switch-to-tab-group': 'layout-panel-top',
+                'switch-to-window': 'picture-in-picture-2',
+            });
         });
 
         it.each([true, false])('matches the picker and toggles across windows (grouped: %s)', (grouped) => {
@@ -197,11 +208,14 @@ describe('switchToTab', () => {
             let captured: MockFuzzySuggestModal<TabInfo> | undefined;
             const open = vi.spyOn(MockFuzzySuggestModal.prototype, 'open').mockImplementation(function (this: MockFuzzySuggestModal<TabInfo>) {
                 captured = this;
+                this.onOpen();
             });
             commands.find((command) => command.id === 'switch-to-tab')!.callback();
             const index = (captured as unknown as { initialIndex: number }).initialIndex;
-            const header = (captured as unknown as { header: { kind: string; title: string } }).header;
-            expect(header).toMatchObject({ kind: 'tab', title: 'Switch to tab' });
+            expect(captured!.modalEl.querySelector('.ntg-picker-header .ntg-picker-title')?.textContent)
+                .toBe('Switch to tab');
+            expect(captured!.modalEl.querySelector('.ntg-picker-header .ntg-picker-icon')?.getAttribute('data-icon'))
+                .toBe('app-window');
             expect(captured!.getItems()[index].leaf).toBe(asLeaf(previous));
             open.mockClear();
 
