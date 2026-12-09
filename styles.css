@@ -621,20 +621,6 @@ body.theme-dark {
     background: color-mix(in srgb, var(--color-red, #e5484d) 10%, transparent);
 }
 
-/* Picker identity: every picker gets an accent stripe, an icon, a title and a
- * one-line hint above the filter box. The accent differs per command. */
-.ntg-picker {
-    --ntg-picker-accent: var(--interactive-accent);
-    border-top: 4px solid var(--ntg-picker-accent);
-}
-
-.ntg-picker-collect { --ntg-picker-accent: var(--color-blue, #3b82f6); }
-.ntg-picker-dedupe { --ntg-picker-accent: var(--color-red, #e5484d); }
-/* The tab switchers share a color matching their tab and group outlines. */
-.ntg-picker-tab,
-.ntg-picker-tab-group { --ntg-picker-accent: var(--ntg-target-color); }
-.ntg-picker-window { --ntg-picker-accent: var(--color-green, #3fb950); }
-
 .ntg-picker-header {
     display: flex;
     align-items: baseline;
@@ -643,7 +629,7 @@ body.theme-dark {
 }
 
 .ntg-picker-icon {
-    color: var(--ntg-picker-accent);
+    color: var(--text-muted);
     display: inline-flex;
     align-self: center;
 }
@@ -654,9 +640,9 @@ body.theme-dark {
 }
 
 .ntg-picker-title {
-    color: var(--ntg-picker-accent);
-    font-size: var(--font-ui-medium, 15px);
-    font-weight: var(--font-semibold, 600);
+    color: var(--text-normal);
+    font-size: var(--font-ui-small, 13px);
+    font-weight: var(--font-normal, 400);
     white-space: nowrap;
 }
 
