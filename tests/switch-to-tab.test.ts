@@ -17,7 +17,7 @@ type TestPlugin = NextTabGroupPlugin & {
     buildTabGroupInfos: (leaves: WorkspaceLeaf[], activeLeaf: WorkspaceLeaf | null) => TabGroupInfo[];
     buildTabInfos: (groups: TabGroupInfo[]) => TabInfo[];
     getTabSearchText: (tab: TabInfo) => string;
-    renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean) => void;
+    renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showWindow: boolean) => void;
 };
 
 interface WorkspaceNavigationModel {
@@ -504,17 +504,17 @@ describe('switchToTab', () => {
         const tabInWin = model.tabs.find((t) => (t.leaf as unknown as MockWorkspaceLeaf).id === 'winA')!;
 
         const el = rowEl();
-        plugin.renderTabSuggestion(tabInWin, el, true, true);
+        plugin.renderTabSuggestion(tabInWin, el, true);
 
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent!;
         expect(secondary).not.toContain('Pop-out');
-        expect(secondary).toContain('tab');
+        expect(secondary).toBe('');
         expect(el.querySelector('.ntg-window-badge')!.textContent).toBe('2');
         expect(el.querySelector('.ntg-window-badge')!.classList.contains('ntg-badge-current')).toBe(false);
 
         const activeTab = model.tabs.find((t) => t.leaf === asLeaf(mainA))!;
         const activeEl = rowEl();
-        plugin.renderTabSuggestion(activeTab, activeEl, true, true);
+        plugin.renderTabSuggestion(activeTab, activeEl, true);
         expect(activeEl.querySelector('.ntg-window-badge')?.textContent).toBe('M');
         expect(activeEl.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
@@ -529,7 +529,7 @@ describe('switchToTab', () => {
         const tab = model.tabs[0];
 
         const el = rowEl();
-        plugin.renderTabSuggestion(tab, el, false, false);
+        plugin.renderTabSuggestion(tab, el, false);
 
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent!;
         expect(secondary).toBe('');
@@ -540,7 +540,7 @@ describe('switchToTab', () => {
         expect(el.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
     });
 
-    it('shows the window label but not the group when there is one window and many groups', () => {
+    it('shows no group detail when there is one window and many groups', () => {
         const groupMain = new MockWorkspaceParent(rootContainer);
         const groupMain2 = new MockWorkspaceParent(rootContainer);
 
@@ -553,13 +553,11 @@ describe('switchToTab', () => {
         const tab = model.tabs[0];
 
         const el = rowEl();
-        // Single window: showWindow false. Multiple groups: showGroup true.
-        plugin.renderTabSuggestion(tab, el, true, false);
+        // Single window with multiple groups.
+        plugin.renderTabSuggestion(tab, el, false);
 
-        const secondary = el.querySelector('.ntg-nav-secondary')!.textContent!;
-        expect(secondary).toContain('tab');
-        expect(secondary).not.toContain('Main window');
-        expect(secondary).not.toContain('Pop-out');
+        expect(el.querySelector('.ntg-nav-secondary')!.textContent).toBe('');
+        expect(el.querySelector('.ntg-desc-separator')).toBeNull();
     });
 
     it('numbers distinct pop-out windows by badge, without window text in the row', () => {
@@ -578,7 +576,7 @@ describe('switchToTab', () => {
         const model = plugin.buildNavigationModel(asLeaf(mainA));
         const tabInWin2 = model.tabs.find((t) => (t.leaf as unknown as MockWorkspaceLeaf).id === 'winB')!;
         const el = rowEl();
-        plugin.renderTabSuggestion(tabInWin2, el, true, true);
+        plugin.renderTabSuggestion(tabInWin2, el, true);
         const secondary = el.querySelector('.ntg-nav-secondary')!.textContent!;
         expect(secondary).not.toContain('Pop-out');
         expect(el.querySelector('.ntg-window-badge')!.textContent).toBe('3');

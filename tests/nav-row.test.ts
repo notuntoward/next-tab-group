@@ -12,9 +12,8 @@ import {
 } from './mocks/obsidian';
 
 type TestPlugin = NextTabGroupPlugin & {
-    getTabGroupMeta: (tab: TabInfo) => string;
     getTabSearchText: (tab: TabInfo) => string;
-    renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean, match?: FuzzyMatch<TabInfo>) => void;
+    renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showWindow: boolean, match?: FuzzyMatch<TabInfo>) => void;
     renderTabGroupSuggestion: (group: TabGroupInfo, el: HTMLElement, showTabCount: boolean, showWindow: boolean, match?: FuzzyMatch<TabGroupInfo>) => void;
     groupSearch: (group: TabGroupInfo) => { text: string };
     renderWindowSuggestion: (item: WindowInfo, el: HTMLElement, match?: FuzzyMatch<WindowInfo>) => void;
@@ -146,7 +145,7 @@ describe('switch picker title weights', () => {
 
         try {
             if (kind === 'tab') {
-                plugin.renderTabSuggestion(tab, row, false, false, { item: tab, match: { score: 1, matches: [[0, 5]] } });
+                plugin.renderTabSuggestion(tab, row, false, { item: tab, match: { score: 1, matches: [[0, 5]] } });
             } else if (kind === 'tab-group') {
                 const start = plugin.groupSearch(group).text.indexOf('Zebra');
                 plugin.renderTabGroupSuggestion(group, row, false, false, { item: group, match: { score: 1, matches: [[0, 5], [start, start + 5]] } });

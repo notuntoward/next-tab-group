@@ -952,29 +952,9 @@ export default class NextTabGroupPlugin extends Plugin {
             : group.relativeLabel || "Other group";
     }
 
-    private getTabGroupMeta(tab: TabInfo): string {
-        const group = tab.group;
-
-        let location: string;
-        if (group.isCurrentGroup) {
-            location = "Current group";
-        } else if (group.relativeLabel) {
-            location = group.relativeLabel;
-        } else {
-            location = "Other group";
-        }
-
-        const count =
-            `${group.leaves.length} ` +
-            `tab${group.leaves.length === 1 ? "" : "s"}`;
-
-        return `${location} · ${count}`;
-    }
-
     private renderTabSuggestion(
         tab: TabInfo,
         el: HTMLElement,
-        showGroup: boolean,
         showWindow: boolean,
         match?: FuzzyMatch<TabInfo>,
         currentLeaf: WorkspaceLeaf | null = this.getActiveLeafInFocusedWindow(),
@@ -987,16 +967,13 @@ export default class NextTabGroupPlugin extends Plugin {
             match?.match.matches ?? [],
         );
 
-        const parts: string[] = [];
-        if (showGroup) parts.push(this.getTabGroupMeta(tab));
-
         this.renderGridRow(
             el,
             tab.leaf,
             tab.group.window,
             rawDisplayText,
             matches,
-            parts.join(" · "),
+            "",
             undefined,
             showWindow,
             true,
@@ -2266,7 +2243,7 @@ export default class NextTabGroupPlugin extends Plugin {
             "Select a tab",
             (tab) => this.getTabSearchText(tab),
             (tab) => this.focusLeafAndWindow(tab.leaf),
-            (tab, el, match) => this.renderTabSuggestion(tab, el, showGroup, multipleWindows, match, activeLeaf),
+            (tab, el, match) => this.renderTabSuggestion(tab, el, multipleWindows, match, activeLeaf),
             initialIndex,
             (tab) => this.getLeafFileKey(tab.leaf),
             (tab) => this.switchTargets(tab.leaf, showGroup, multipleWindows),

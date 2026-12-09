@@ -11,7 +11,6 @@ import { setLastActive } from './helpers/recency';
 
 type TestPlugin = NextTabGroupPlugin & {
     getTabSearchText: (tab: TabInfo) => string;
-    getTabGroupMeta: (tab: TabInfo) => string;
 };
 
 interface TabGroupInfo {
@@ -57,80 +56,6 @@ function makeGroup(
         window: container.win,
     };
 }
-
-describe('getTabGroupMeta', () => {
-    let app: MockApp;
-    let plugin: TestPlugin;
-    let container: MockWorkspaceContainer;
-
-    beforeEach(() => {
-        app = new MockApp();
-        container = new MockWorkspaceContainer('root', {} as Window);
-        plugin = createPlugin(app);
-    });
-
-    it('formats the current group with a plural count', () => {
-        const leaves = [
-            new MockWorkspaceLeaf('A.md').setId('a'),
-            new MockWorkspaceLeaf('B.md').setId('b'),
-            new MockWorkspaceLeaf('C.md').setId('c'),
-            new MockWorkspaceLeaf('D.md').setId('d'),
-        ];
-        const group = makeGroup(container, { leaves, isCurrentGroup: true, relativeLabel: null });
-        const tab: TabInfo = { leaf: leaves[0] as unknown as WorkspaceLeaf, group, lastActive: 0 };
-
-        expect(plugin.getTabGroupMeta(tab)).toBe("Current group · 4 tabs");
-    });
-
-    it('formats a relative group with a singular count', () => {
-        const leaf = new MockWorkspaceLeaf('Only.md').setId('only');
-        const group = makeGroup(container, { leaves: [leaf], isCurrentGroup: false, relativeLabel: 'Right group' });
-        const tab: TabInfo = { leaf: leaf as unknown as WorkspaceLeaf, group, lastActive: 0 };
-
-        expect(plugin.getTabGroupMeta(tab)).toBe("Right group · 1 tab");
-    });
-
-    it('formats a relative group below with a plural count', () => {
-        const leaves = [
-            new MockWorkspaceLeaf('A.md').setId('a'),
-            new MockWorkspaceLeaf('B.md').setId('b'),
-            new MockWorkspaceLeaf('C.md').setId('c'),
-        ];
-        const group = makeGroup(container, { leaves, isCurrentGroup: false, relativeLabel: 'Group below' });
-        const tab: TabInfo = { leaf: leaves[0] as unknown as WorkspaceLeaf, group, lastActive: 0 };
-
-        expect(plugin.getTabGroupMeta(tab)).toBe("Group below · 3 tabs");
-    });
-
-    it('falls back to Other group when no relative label exists', () => {
-        const leaves = [
-            new MockWorkspaceLeaf('A.md').setId('a'),
-            new MockWorkspaceLeaf('B.md').setId('b'),
-        ];
-        const group = makeGroup(container, { leaves, isCurrentGroup: false, relativeLabel: null });
-        const tab: TabInfo = { leaf: leaves[0] as unknown as WorkspaceLeaf, group, lastActive: 0 };
-
-        expect(plugin.getTabGroupMeta(tab)).toBe("Other group · 2 tabs");
-    });
-
-    it('does not include the representative tab title in the metadata', () => {
-        const leaves = [
-            new MockWorkspaceLeaf('Representative.md').setId('rep'),
-            new MockWorkspaceLeaf('Other.md').setId('other'),
-        ];
-        const group = makeGroup(container, {
-            leaves,
-            isCurrentGroup: false,
-            relativeLabel: 'Left group',
-            representative: leaves[0],
-        });
-        const tab: TabInfo = { leaf: leaves[1] as unknown as WorkspaceLeaf, group, lastActive: 0 };
-
-        const meta = plugin.getTabGroupMeta(tab);
-        expect(meta).not.toContain('Representative.md');
-        expect(meta).toBe("Left group · 2 tabs");
-    });
-});
 
 describe('getTabSearchText still includes the group label', () => {
     let app: MockApp;

@@ -145,7 +145,7 @@ The confirmation dialog settings below apply only when the command runs directly
 
 **Command ID:** `switch-to-tab`
 
-Opens a fuzzy-completion prompt listing **every editor tab across all windows**, newest contexts first. Pick a tab to focus it — the plugin also brings its native window (main or pop-out) to the foreground. Press Enter without typing to jump straight to the most recently used tab that isn't already active. Use this when you need to jump to a tab in any window or pop-out, especially when you can't remember which pane it's in.
+Opens a fuzzy-completion prompt listing **every editor tab across all windows**, newest contexts first. Pick a tab to focus it — the plugin also brings its native window (main or pop-out) to the foreground. Rows show only the tab title (plus the window tile when several windows are open); the target tab group is outlined in the workspace instead of being labeled in the row. Press Enter without typing to jump straight to the most recently used tab that isn't already active. Use this when you need to jump to a tab in any window or pop-out, especially when you can't remember which pane it's in.
 
 This replaces the `switch-to-any-tab` command ID; reassign any hotkey bound to the old command.
 
