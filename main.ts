@@ -57,7 +57,7 @@ const DEFAULT_SETTINGS: NextTabGroupSettings = {
     confirmDedupeGroup: false,
     confirmDedupeAllGroups: true,
     confirmDedupeAllWindows: true,
-    // When true, "switch to any tab" / "switch to tab group" cluster results by
+    // When true, "switch to tab" / "switch to tab group" cluster results by
     // window then tab group (current behavior). When false, everything is
     // sorted by pure recency instead.
     groupSwitchByContext: true,
@@ -320,22 +320,6 @@ export default class NextTabGroupPlugin extends Plugin {
         });
 
         this.addCommand({
-            id: 'next',
-            name: 'Next group',
-            callback: () => {
-                this.cycleTabGroups();
-            }
-        });
-
-        this.addCommand({
-            id: 'go-to-previous-tab-group',
-            name: 'Go to previous tab group',
-            callback: () => {
-                this.goToPreviousTabGroup();
-            }
-        });
-
-        this.addCommand({
             id: 'collect-tabs-to-window',
             name: 'Collect tabs to window',
             callback: () => {
@@ -367,18 +351,10 @@ export default class NextTabGroupPlugin extends Plugin {
             }
         });
         this.addCommand({
-            id: 'switch-to-tab-in-group',
-            name: 'Switch to tab in group',
+            id: 'switch-to-tab',
+            name: 'Switch to tab',
             callback: () => {
-                this.switchToTabInGroup();
-            }
-        });
-
-        this.addCommand({
-            id: 'switch-to-any-tab',
-            name: 'Switch to any tab',
-            callback: () => {
-                this.switchToAnyTab();
+                this.switchToTab();
             }
         });
 
@@ -744,7 +720,7 @@ export default class NextTabGroupPlugin extends Plugin {
     }
 
     /**
-     * Windows in display order, shared by "switch to any tab" and "switch to
+     * Windows in display order, shared by "switch to tab" and "switch to
      * tab group" so both present the same arrangement: the active window first,
      * then every other window ordered by recency of its most recent tab group.
      */
@@ -765,7 +741,7 @@ export default class NextTabGroupPlugin extends Plugin {
 
     /**
      * Tab groups in display order, reused by "switch to tab group" (all
-     * windows) and to expand the "switch to any tab" list: windows lead with the
+     * windows) and to expand the "switch to tab" list: windows lead with the
      * active one (then others by recency), and within each window groups are
      * ordered by recency of their most recent tab.
      */
@@ -788,7 +764,7 @@ export default class NextTabGroupPlugin extends Plugin {
     }
 
     /**
-     * Tabs in display order for "switch to any tab": windows lead with the
+     * Tabs in display order for "switch to tab": windows lead with the
      * active one (then others by recency), each window's groups are ordered by
      * recency of their most recent tab, and within a group tabs follow recency.
      * Built directly on top of `orderGroupsForDisplay` so the window/group
@@ -1086,71 +1062,6 @@ export default class NextTabGroupPlugin extends Plugin {
         const parts = [groupCount];
         this.renderGridRow(el, item.representative, item.window, recent, matches, parts.join(" · "), item, true);
         renderJoinedHits(el, search, match?.match.matches ?? []);
-    }
-
-    private renderInGroupTabSuggestion(
-        leaf: WorkspaceLeaf,
-        el: HTMLElement,
-        match?: FuzzyMatch<WorkspaceLeaf>,
-    ): void {
-        // Every row is in the active group's own window, so no window badge or pills.
-        this.renderGridRow(el, leaf, this.getWindowForLeaf(leaf), leaf.getDisplayText(), match?.match.matches ?? [], "", undefined, false);
-    }
-
-    private goToPreviousTabGroup(): void {
-        this.cycleTabGroups(-1);
-    }
-
-    /** Steps to the next (+1, clockwise) or previous (-1) tab group on the window's ring. */
-    private cycleTabGroups(direction: -1 | 1 = 1) {
-        const activeLeaf = this.getActiveLeafInFocusedWindow();
-        const activeWindow = this.getWindowForLeaf(activeLeaf);
-
-        // Scope cycling to the active leaf's window: never cycle from the main
-        // window into a pop-out or vice versa. The model already buckets groups
-        // by (window, parent), so we only need to filter on window here.
-        const model = this.buildNavigationModel(activeLeaf);
-        const windowGroups = this.getGroupsInWindow(model, activeWindow);
-
-        if (windowGroups.length <= 1) {
-            return;
-        }
-
-        const sorted = this.getRingGroups(windowGroups);
-
-        if (!activeLeaf) {
-            this.focusTabGroup(sorted[0]);
-            return;
-        }
-
-        const activeTabGroup = activeLeaf.parent as WorkspaceParent | null;
-        if (activeTabGroup) {
-            this.tabGroupActiveLeaves.set(activeTabGroup, activeLeaf);
-        }
-
-        const currentIndex = sorted.findIndex((group) =>
-            group.window === activeWindow &&
-            group.group === activeTabGroup,
-        );
-        if (currentIndex === -1) {
-            this.focusTabGroup(sorted[0]);
-            return;
-        }
-
-        const nextIndex = (currentIndex + direction + sorted.length) % sorted.length;
-        this.focusTabGroup(sorted[nextIndex]);
-    }
-
-    private focusTabGroup(group: TabGroupInfo) {
-        const tabGroup = group.group;
-        const storedLeaf = this.tabGroupActiveLeaves.get(tabGroup);
-
-        if (storedLeaf && group.leaves.includes(storedLeaf) && this.isLeafAttached(storedLeaf)) {
-            this.focusLeafAndWindow(storedLeaf);
-            return;
-        }
-
-        this.focusLeafAndWindow(group.representative);
     }
 
     // ------------------------------------------------------------------------
@@ -2188,7 +2099,7 @@ export default class NextTabGroupPlugin extends Plugin {
     }
 
     // ------------------------------------------------------------------------
-    // Switch to tab in group
+    // Switch commands
     // ------------------------------------------------------------------------
 
 
@@ -2216,45 +2127,6 @@ export default class NextTabGroupPlugin extends Plugin {
         return false;
     }
 
-    private switchToTabInGroup(): void {
-        const activeLeaf = this.getActiveLeafInFocusedWindow();
-        const model = this.buildNavigationModel(activeLeaf);
-        const activeGroup = this.getGroupForLeaf(model, activeLeaf);
-
-        if (!activeGroup || activeGroup.leaves.length === 0) {
-            new Notice("No tabs in the active tab group to switch to.");
-            return;
-        }
-
-        const leaves = this.sortByRecency(
-            activeGroup.leaves,
-            (leaf) => this.getLeafLastActive(leaf),
-            (a, b) => this.getLeafId(a).localeCompare(this.getLeafId(b)),
-        );
-
-        if (this.skipPickerIfTrivial(leaves, (leaf) => leaf === activeLeaf, (leaf) => this.focusLeafAndWindow(leaf), "This tab group has only one tab.")) return;
-
-        new NavigationSuggestModal(
-            this.app,
-            leaves,
-            "Select a tab in this group",
-            (leaf) => leaf.getDisplayText(),
-            (leaf) => this.focusLeafAndWindow(leaf),
-            (leaf, el, match) => this.renderInGroupTabSuggestion(leaf, el, match),
-            this.firstNonActiveIndex(
-                leaves,
-                (leaf) => leaf === activeLeaf,
-                (leaf) => this.getLeafLastActive(leaf),
-            ),
-            (leaf) => this.getLeafFileKey(leaf),
-            (leaf) => this.switchTargets(leaf, false, false),
-            this.settings.switchLeftRightNavigation
-                ? (leaf, direction) => neighborInTabStrip(leaves, (l) => l, leaf, direction)
-                : undefined,
-        ).withHeader({ kind: 'tab-in-group', title: 'Switch to tab in group', hint: 'Pick a tab in this tab group.', icon: 'layout-list' })
-            .withKeyHints({ upDown: 'recent', leftRight: 'neighbor tab', enter: 'switch' }).open();
-    }
-
     /**
      * Workspace elements to outline for the row a switch picker will activate:
      * the tab header, the tab group holding it and the window holding it.
@@ -2280,7 +2152,7 @@ export default class NextTabGroupPlugin extends Plugin {
         return targets;
     }
 
-    private switchToAnyTab(togglePrevious = false): void {
+    private switchToTab(togglePrevious = false): void {
         const activeLeaf = this.getActiveLeafInFocusedWindow();
         const model = this.buildNavigationModel(activeLeaf);
         const activeWindow = this.getWindowForLeaf(activeLeaf);
@@ -2328,12 +2200,12 @@ export default class NextTabGroupPlugin extends Plugin {
             this.settings.switchLeftRightNavigation
                 ? (tab, direction) => neighborInTabStrip(tabs, (t) => t.leaf, tab, direction)
                 : undefined,
-        ).withHeader({ kind: 'any-tab', title: 'Switch to any tab', hint: 'Pick any tab in any window.', icon: 'files' })
+        ).withHeader({ kind: 'tab', title: 'Switch to tab', hint: 'Pick any tab in any window.', icon: 'files' })
             .withKeyHints({ upDown: this.settings.groupSwitchByContext ? 'recent, by group' : 'recent', leftRight: 'neighbor tab', enter: 'switch' }).open();
     }
 
     private togglePreviousTab(): void {
-        this.switchToAnyTab(true);
+        this.switchToTab(true);
     }
 
     private activateTabGroup(
@@ -2795,7 +2667,7 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                 items: [
                     {
                         name: 'Group results by tab group and window',
-                        desc: 'When on, "Switch to any tab" and "Switch to tab group" cluster results by window and tab group (freshest first). When off, every result is listed in a single pure recency order, newest at the top.',
+                        desc: 'When on, "Switch to tab" and "Switch to tab group" cluster results by window and tab group (freshest first). When off, every result is listed in a single pure recency order, newest at the top.',
                         control: {
                             type: 'toggle',
                             key: 'groupSwitchByContext',
@@ -2849,7 +2721,7 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                     },
                     {
                         name: 'Also outline the tab group you will switch to',
-                        desc: 'In "Switch to any tab", outline the tab group of the tab ENTER will switch to (only when there is more than one tab group).',
+                        desc: 'In "Switch to tab", outline the tab group of the tab ENTER will switch to (only when there is more than one tab group).',
                         control: {
                             type: 'toggle',
                             key: 'highlightSwitchGroup',
@@ -2857,7 +2729,7 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                     },
                     {
                         name: 'Also outline the window you will switch to',
-                        desc: 'In "Switch to any tab" and "Switch to tab group", outline the window that ENTER will switch to (only when there is more than one window).',
+                        desc: 'In "Switch to tab" and "Switch to tab group", outline the window that ENTER will switch to (only when there is more than one window).',
                         control: {
                             type: 'toggle',
                             key: 'highlightSwitchWindow',

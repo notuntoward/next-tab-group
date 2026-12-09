@@ -9,45 +9,6 @@ This plugin provides commands for efficient tab group navigation, tab/tab-group/
 
 # Commands
 
-## Next tab group
-
-**Command ID:** `next`
-
-Cycles your cursor between “tab groups”. The cycling is similar to the Emacs `other-window` command:
-
-**TODO** rewrite to clarify emacs buffers vs. windows!
-
-1. Top to bottom  
-2. Left to right (within each row)
-
-**Two tab groups side-by-side**:
-```
-┌───────────┬───────────┐
-│  Group 1  │  Group 2  │
-└───────────┴───────────┘
-```
-
-Pressing the "Next tab group" command: Group 1 -> Group 2 -> Group 1 -> ...
-
-**Four tab groups in a 2×2 grid**:
-```
-┌──────────┬──────────┐
-│  Top L   │  Top R   │
-├──────────┼──────────┤
-│  Bot L   │  Bot R   │
-└──────────┴──────────┘
-```
-
-Order: Top L -> Top R -> Bot L -> Bot R -> Top L -> ...
-
-The command remembers which tab was active in each group, so switching between groups restores your previous position. Use this when you have a split workspace and want to quickly move focus between panes without reaching for the mouse.
-
-## Go to previous tab group
-
-**Command ID:** `go-to-previous-tab-group`
-
-Cycles through tab groups in the reverse direction, within the current window. This replaces the previous `previous` command ID, so any hotkey assigned to it must be reassigned.
-
 ## Collect Tabs to Window
 
 **Command ID:** `collect-tabs-to-window`
@@ -179,17 +140,14 @@ For each duplicated file, the surviving tab is chosen in this order:
 5. A stable fallback by leaf id.
 
 The confirmation dialog settings below apply only when the command runs directly without the picker.
-## Switch to Tab in Group
 
-**Command ID:** `switch-to-tab-in-group`
+## Switch to Tab
 
-Opens a fuzzy-completion prompt listing **every tab in the active tab group**. Pick a tab to make it the active (focused) tab. This is handy for quickly jumping between tabs in the current group without reaching for the mouse.
-
-## Switch to Any Tab
-
-**Command ID:** `switch-to-any-tab`
+**Command ID:** `switch-to-tab`
 
 Opens a fuzzy-completion prompt listing **every editor tab across all windows**, newest contexts first. Pick a tab to focus it — the plugin also brings its native window (main or pop-out) to the foreground. Press Enter without typing to jump straight to the most recently used tab that isn't already active. Use this when you need to jump to a tab in any window or pop-out, especially when you can't remember which pane it's in.
+
+This replaces the `switch-to-any-tab` command ID; reassign any hotkey bound to the old command.
 
 By default results are clustered by window and then tab group (freshest first). Disable **Settings → Next Tab Group → Group results by tab group and window** to list every tab in a single pure recency order instead.
 
@@ -207,7 +165,7 @@ Immediately switches to the most recently visited other editor tab, including in
 
 Opens a fuzzy-completion prompt listing **every tab group across all windows**. Pick a group to focus its most recently active tab (or the tab you last had open there). The active group is marked "Current group"; other groups in the same window get relative labels like "group below" or "right group". Press Enter without typing to jump straight to the next-most-recent group.
 
-Like "Switch to any tab", the listing respects the **Group results by tab group and window** setting. With exactly two tab groups, the command skips the prompt and switches straight to the other group, focusing its window if it is a pop-out. While the prompt is open, the tab group Enter will switch to is outlined in the workspace (controlled by the **Highlight the tab you will switch to** setting).
+Like "Switch to tab", the listing respects the **Group results by tab group and window** setting. With exactly two tab groups, the command skips the prompt and switches straight to the other group, focusing its window if it is a pop-out. While the prompt is open, the tab group Enter will switch to is outlined in the workspace (controlled by the **Highlight the tab you will switch to** setting).
 
 Use this when you know which group you want to focus but don't want to click through panes manually.
 
@@ -226,7 +184,7 @@ Two tabs count as duplicates when they point to the same file in your vault. Tab
 The plugin tracks recency by listening for `active-leaf-change` events. After a vault restart, plugin reload, or the first time you run a dedupe command, recency may be unavailable for some tabs. In that case, a stable tie-break by leaf id is used so the result is deterministic.
 # Page Color Prop / Supercharged Links Compatibility
 
-The "Switch to…" modals (Switch to any tab, Switch to tab group, Switch to tab in group, Switch to window) respect note colors applied by **Page Color Prop** and link styles from **Supercharged Links**. Every file-backed suggestion row exposes the standard data attributes (`data-path`, `data-href`, `data-link-path`, `data-link-data-href`) along with the `suggestion-title` / `data-link-text` markers those plugins target, so your existing color rules and link themes carry through automatically.
+The "Switch to…" modals (Switch to tab, Switch to tab group, Switch to window) respect note colors applied by **Page Color Prop** and link styles from **Supercharged Links**. Every file-backed suggestion row exposes the standard data attributes (`data-path`, `data-href`, `data-link-path`, `data-link-data-href`) along with the `suggestion-title` / `data-link-text` markers those plugins target, so your existing color rules and link themes carry through automatically.
 
 No configuration is required — if Page Color Prop or Supercharged Links is enabled, the modal rows match the rest of your vault.
 
@@ -244,13 +202,13 @@ Each confirmation dialog lists every tab to be closed, grouped by note with coun
 
 ## Switch tabs
 
-- **Group results by tab group and window** — When on (default), the "Switch to any tab" and "Switch to tab group" modals cluster results by window and then tab group, with the freshest contexts first. When off, every result is listed in a single pure recency order, newest at the top.
+- **Group results by tab group and window** — When on (default), the "Switch to tab" and "Switch to tab group" modals cluster results by window and then tab group, with the freshest contexts first. When off, every result is listed in a single pure recency order, newest at the top.
 
 ## Tab highlighting
 
 - **Highlight the tab you will switch to** � While a Switch-to-tab modal is open, outlines the tab header that ENTER will switch to. On by default.
-- **Also outline the tab group you will switch to** � In Switch to any tab, outlines the tab group of the target tab (only with more than one tab group). On by default.
-- **Also outline the window you will switch to** � In Switch to any tab and Switch to tab group, outlines the target window in green (only with more than one window). On by default.
+- **Also outline the tab group you will switch to** � In Switch to tab, outlines the tab group of the target tab (only with more than one tab group). On by default.
+- **Also outline the window you will switch to** � In Switch to tab and Switch to tab group, outlines the target window in green (only with more than one window). On by default.
 - **Highlight the windows Collect tabs will gather** � In the Collect tabs picker, outlines each window whose tabs the selection (checked and highlighted rows) will collect. On by default.
 - **Highlight the tab groups Collect tabs will gather** � In the Collect tabs picker, outlines each tab group inside those windows. On by default.
 - **Highlight the tabs Deduplicate tabs will close** � In the Deduplicate tabs picker, outlines in red the duplicate tabs the selected (checked and highlighted) options will close. On by default.
@@ -267,12 +225,11 @@ The color is applied as a CSS custom property on every open window's `<body>`, s
 
 1. Go to **Settings -> Hotkeys** in Obsidian.
 2. Search for:
-   - `Next tab group`
    - `Collect tabs to window`
    - `Rotate tab groups`
    - `Deduplicate tabs`
-   - `Switch to tab in group`
-   - `Switch to any tab`
+   - `Switch to tab`
+   - `Toggle previous tab`
    - `Switch to tab group`
    - `Switch to window`
 3. Assign your preferred shortcuts (e.g., `Cmd+K` sequences or Function keys).

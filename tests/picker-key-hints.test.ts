@@ -79,7 +79,7 @@ describe('picker footer key hints', () => {
 
     it('names the dimension of each key and hides Left/Right once the user types', () => {
         twoGroups();
-        const modal = open(() => plugin['switchToAnyTab']());
+        const modal = open(() => plugin['switchToTab']());
         const cmds = () => modal.instructions.map((i) => i.command);
         expect(cmds()).toEqual(['↑↓', '←→', '↵', 'esc']);
         expect(modal.instructions.find((i) => i.command === '←→')?.purpose).toBe('neighbor tab');
@@ -96,9 +96,9 @@ describe('picker footer key hints', () => {
     it('labels Up/Down by what the list order really is', () => {
         twoGroups();
         plugin.settings.groupSwitchByContext = true;
-        expect(open(() => plugin['switchToAnyTab']()).instructions[0].purpose).toBe('recent, by group');
+        expect(open(() => plugin['switchToTab']()).instructions[0].purpose).toBe('recent, by group');
         plugin.settings.groupSwitchByContext = false;
-        expect(open(() => plugin['switchToAnyTab']()).instructions[0].purpose).toBe('recent');
+        expect(open(() => plugin['switchToTab']()).instructions[0].purpose).toBe('recent');
     });
 
     it('offers Left/Right in the tab group picker', () => {
@@ -110,7 +110,7 @@ describe('picker footer key hints', () => {
     it('omits Left/Right when the setting is off', () => {
         twoGroups();
         plugin.settings.switchLeftRightNavigation = false;
-        const modal = open(() => plugin['switchToAnyTab']());
+        const modal = open(() => plugin['switchToTab']());
         expect(modal.instructions.map((i) => i.command)).toEqual(['↑↓', '↵', 'esc']);
     });
 });

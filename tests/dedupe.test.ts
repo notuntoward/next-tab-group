@@ -13,7 +13,6 @@ import {
     MockWorkspaceLeaf,
     MockWorkspaceParent,
     FuzzySuggestModal,
-    MockFuzzySuggestModal,
 } from './mocks/obsidian';
 
 // Public-facing type for the plugin under test so private methods can be exercised.
@@ -23,7 +22,6 @@ type TestPlugin = NextTabGroupPlugin & {
     dedupeInAllWindows: () => Promise<void>;
     runDedupeTabs: () => Promise<void>;
     getActiveLeafInFocusedWindow: () => WorkspaceLeaf | null;
-    switchToTabInGroup: () => void;
     planDedupe: (leaves: WorkspaceLeaf[], activeLeaf: WorkspaceLeaf | null) => { toRemove: WorkspaceLeaf[]; notesAffected: number } | null;
     getLeafFileKey: (leaf: WorkspaceLeaf) => string | null;
     pickSurvivor: (leaves: WorkspaceLeaf[], activeLeaf: WorkspaceLeaf | null) => WorkspaceLeaf;
@@ -655,95 +653,5 @@ describe('getLeafFileKey', () => {
         const leaf = new MockWorkspaceLeaf(null).setId('a');
         leaf.setViewState('graph');
         expect(plugin.getLeafFileKey(asLeaf(leaf))).toBe(null);
-    });
-});
-
-describe('switchToTabInGroup', () => {
-    it('lists only the leaves of the active tab group', () => {
-        const app = new MockApp();
-        const container = new MockWorkspaceContainer('root', {} as Window);
-        const plugin = createPlugin(app);
-        const group = new MockWorkspaceParent(container);
-        const other = new MockWorkspaceParent(container);
-
-        const a = leaf('a', 'Note-A.md', group, container);
-        const b = leaf('b', 'Note-B.md', group, container);
-        const c = leaf('c', 'Note-C.md', group, container);
-        const d = leaf('d', 'Note-D.md', other, container);
-
-        app.workspace.rootLeaves = [a, b, c, d];
-        app.workspace.allLeaves = [a, b, c, d];
-        app.workspace.setActiveLeaf(b);
-
-        let captured: MockFuzzySuggestModal<MockWorkspaceLeaf> | undefined;
-        const originalOpen = MockFuzzySuggestModal.prototype.open;
-        MockFuzzySuggestModal.prototype.open = function (this: MockFuzzySuggestModal<MockWorkspaceLeaf>) {
-            captured = this;
-            return originalOpen.call(this);
-        };
-
-        plugin.switchToTabInGroup();
-        MockFuzzySuggestModal.prototype.open = originalOpen;
-
-        expect(captured).toBeDefined();
-        const items = captured!.getItems();
-        expect(items.map((l) => (l as unknown as MockWorkspaceLeaf).id).sort()).toEqual(['a', 'b', 'c']);
-    });
-
-    it('opens the chosen tab by setting it active', () => {
-        const app = new MockApp();
-        const container = new MockWorkspaceContainer('root', {} as Window);
-        const group = new MockWorkspaceParent(container);
-        const a = leaf('a', 'Note-A.md', group, container);
-        const b = leaf('b', 'Note-B.md', group, container);
-        const c = leaf('c', 'Note-C.md', group, container);
-
-        app.workspace.rootLeaves = [a, b, c];
-        app.workspace.allLeaves = [a, b, c];
-        app.workspace.setActiveLeaf(a);
-
-        expect(app.workspace.activeLeaf).toBe(a);
-
-        // Capture the real NavigationSuggestModal instance created by the
-        // command and drive its onChooseItem.
-        let captured: MockFuzzySuggestModal<MockWorkspaceLeaf> | undefined;
-        const originalOpen = MockFuzzySuggestModal.prototype.open;
-        MockFuzzySuggestModal.prototype.open = function (this: MockFuzzySuggestModal<MockWorkspaceLeaf>) {
-            captured = this;
-            return originalOpen.call(this);
-        };
-
-        const plugin = createPlugin(app);
-        plugin.switchToTabInGroup();
-
-        MockFuzzySuggestModal.prototype.open = originalOpen;
-
-        expect(captured).toBeDefined();
-        const items = captured!.getItems();
-        // Pure recency order; with no timestamps it falls back to ID ascending,
-        // so the active leaf 'a' stays first and 'b' follows.
-        expect(items.map((l) => (l as unknown as MockWorkspaceLeaf).id)).toEqual(['a', 'b', 'c']);
-
-        const leafB = items.find((l) => (l as unknown as MockWorkspaceLeaf).id === 'b');
-        captured!.onChooseItem(leafB!);
-        expect(app.workspace.activeLeaf).toBe(b);
-    });
-
-    it('does not open modal when there is no active leaf', () => {
-        const app = new MockApp();
-        const plugin = createPlugin(app);
-        app.workspace.activeLeaf = null;
-
-        let opened = false;
-        const originalOpen = MockFuzzySuggestModal.prototype.open;
-        MockFuzzySuggestModal.prototype.open = function (this: MockFuzzySuggestModal<MockWorkspaceLeaf>) {
-            opened = true;
-            return originalOpen.call(this);
-        };
-
-        plugin.switchToTabInGroup();
-        MockFuzzySuggestModal.prototype.open = originalOpen;
-
-        expect(opened).toBe(false);
     });
 });

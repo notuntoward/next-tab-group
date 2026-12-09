@@ -12,7 +12,7 @@ import {
 import { setLastActive } from './helpers/recency';
 
 type TestPlugin = NextTabGroupPlugin & {
-    switchToAnyTab: () => void;
+    switchToTab: () => void;
     buildNavigationModel: (activeLeaf: WorkspaceLeaf | null) => WorkspaceNavigationModel;
     buildTabGroupInfos: (leaves: WorkspaceLeaf[], activeLeaf: WorkspaceLeaf | null) => TabGroupInfo[];
     buildTabInfos: (groups: TabGroupInfo[]) => TabInfo[];
@@ -122,7 +122,7 @@ function rowEl(): AugmentedEl {
     return augment(document.createElement('div'));
 }
 
-describe('switchToAnyTab', () => {
+describe('switchToTab', () => {
     let app: MockApp;
     let plugin: TestPlugin;
     let rootContainer: MockWorkspaceContainer;
@@ -157,13 +157,14 @@ describe('switchToAnyTab', () => {
             vi.restoreAllMocks();
         });
 
-        it('registers the renamed previous group command and removes its old ID', () => {
-            const command = commands.find((entry) => entry.id === 'go-to-previous-tab-group')!;
-            const cycle = vi.spyOn(plugin as unknown as { cycleTabGroups: (direction: number) => void }, 'cycleTabGroups');
-            expect(command.name).toBe('Go to previous tab group');
-            expect(commands.some((command) => command.id === 'previous')).toBe(false);
-            command.callback();
-            expect(cycle).toHaveBeenCalledWith(-1);
+        it('does not register removed commands and retains the other switch commands', () => {
+            const ids = commands.map((command) => command.id);
+            expect(ids.filter((id) => ['next', 'go-to-previous-tab-group', 'switch-to-tab-in-group'].includes(id))).toEqual([]);
+            expect(ids).toEqual(expect.arrayContaining([
+                'toggle-previous-tab', 'switch-to-tab', 'switch-to-tab-group', 'switch-to-window',
+            ]));
+            expect(ids).not.toContain('switch-to-any-tab');
+            expect(commands.find((command) => command.id === 'switch-to-tab')?.name).toBe('Switch to tab');
         });
 
         it.each([true, false])('matches the picker and toggles across windows (grouped: %s)', (grouped) => {
@@ -197,8 +198,10 @@ describe('switchToAnyTab', () => {
             const open = vi.spyOn(MockFuzzySuggestModal.prototype, 'open').mockImplementation(function (this: MockFuzzySuggestModal<TabInfo>) {
                 captured = this;
             });
-            plugin.switchToAnyTab();
+            commands.find((command) => command.id === 'switch-to-tab')!.callback();
             const index = (captured as unknown as { initialIndex: number }).initialIndex;
+            const header = (captured as unknown as { header: { kind: string; title: string } }).header;
+            expect(header).toMatchObject({ kind: 'tab', title: 'Switch to tab' });
             expect(captured!.getItems()[index].leaf).toBe(asLeaf(previous));
             open.mockClear();
 
@@ -269,7 +272,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
@@ -299,7 +302,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
@@ -330,7 +333,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
@@ -377,7 +380,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
@@ -401,7 +404,7 @@ describe('switchToAnyTab', () => {
             opened = true;
             return originalOpen.call(this);
         };
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
         expect(opened).toBe(false);
@@ -427,7 +430,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 
@@ -462,7 +465,7 @@ describe('switchToAnyTab', () => {
             return originalOpen.call(this);
         };
 
-        plugin.switchToAnyTab();
+        plugin.switchToTab();
 
         MockFuzzySuggestModal.prototype.open = originalOpen;
 

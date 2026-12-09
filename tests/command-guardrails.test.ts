@@ -6,16 +6,13 @@ import {
     MockWorkspaceContainer,
     MockWorkspaceLeaf,
     MockWorkspaceParent,
-    MockContainerEl,
 } from './mocks/obsidian';
 
 type TestPlugin = NextTabGroupPlugin & {
-    cycleTabGroups: () => void;
     rotateTabGroups: () => Promise<void>;
     dedupeInGroup: () => Promise<void>;
     dedupeInAllGroups: () => Promise<void>;
     dedupeInAllWindows: () => Promise<void>;
-    switchToTabInGroup: () => void;
     getActiveLeafInFocusedWindow: () => WorkspaceLeaf | null;
     focusLeafAndWindow: (leaf: WorkspaceLeaf) => void;
     isSidebarLeaf: (leaf: WorkspaceLeaf) => boolean;
@@ -57,20 +54,6 @@ function sidebarLeaf(
     l.setContainer(container);
     (l as unknown as { getRoot: () => unknown }).getRoot = () => app.workspace.leftSplit;
     return l;
-}
-
-function setRect(group: MockWorkspaceParent, x: number, y: number, w = 100, h = 100): void {
-    (group.containerEl as MockContainerEl).getBoundingClientRect = () => ({
-        left: x,
-        top: y,
-        width: w,
-        height: h,
-        right: x + w,
-        bottom: y + h,
-        x,
-        y,
-        toJSON: () => ({}),
-    });
 }
 
 function buildSplit(
@@ -119,31 +102,6 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
     });
 
     describe('Window Isolation Guardrails', () => {
-        it('cycleTabGroups in Window A never activates a leaf or group in Window B', async () => {
-            const groupA1 = new MockWorkspaceParent(containerA);
-            const groupA2 = new MockWorkspaceParent(containerA);
-            const groupB1 = new MockWorkspaceParent(containerB);
-
-            setRect(groupA1, 0, 0);
-            setRect(groupA2, 200, 0);
-            setRect(groupB1, 0, 0);
-
-            const leafA1 = leaf('a1', 'A1.md', groupA1, containerA);
-            const leafA2 = leaf('a2', 'A2.md', groupA2, containerA);
-            const leafB1 = leaf('b1', 'B1.md', groupB1, containerB);
-
-            app.workspace.allLeaves = [leafA1, leafA2, leafB1];
-            app.workspace.rootLeaves = [leafA1, leafA2];
-            app.workspace.setActiveLeaf(leafA1);
-
-            plugin.cycleTabGroups();
-            expect(app.workspace.activeLeaf).toBe(leafA2);
-
-            plugin.cycleTabGroups();
-            // Wraps around within Window A, never entering Window B
-            expect(app.workspace.activeLeaf).toBe(leafA1);
-        });
-
         it('rotateTabGroups in Window A strictly preserves split direction and child order in Window B', async () => {
             const groupA1 = new MockWorkspaceParent(containerA);
             const groupA2 = new MockWorkspaceParent(containerA);
@@ -240,7 +198,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             expect(dupB.detached).toBe(true);
         });
 
-        it('switchToTabInGroup only includes leaves from the active group', () => {
+        it('the active group contains only its own leaves', () => {
             const groupA1 = new MockWorkspaceParent(containerA);
             const groupA2 = new MockWorkspaceParent(containerA);
             const groupB = new MockWorkspaceParent(containerB);
@@ -299,70 +257,9 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             expect(sidebarDirAfter).toBe(sidebarDirBefore);
         });
 
-        it('cycleTabGroups when sidebar is active safely targets root editor groups', async () => {
-            const sLeaf = sidebarLeaf('sb1', app, containerA);
-            const group1 = new MockWorkspaceParent(containerA);
-            const group2 = new MockWorkspaceParent(containerA);
-            setRect(group1, 0, 0);
-            setRect(group2, 200, 0);
-
-            const ed1 = leaf('ed1', 'Ed1.md', group1, containerA);
-            const ed2 = leaf('ed2', 'Ed2.md', group2, containerA);
-
-            app.workspace.allLeaves = [sLeaf, ed1, ed2];
-            app.workspace.rootLeaves = [ed1, ed2];
-            app.workspace.setActiveLeaf(sLeaf);
-
-            plugin.cycleTabGroups();
-
-            // Should cycle to an editor tab in group1 or group2, not stay on sidebar or crash
-            expect([ed1, ed2]).toContain(app.workspace.activeLeaf);
-        });
     });
 
     describe('Edge Cases, Modals, and Tiebreaks', () => {
-        it('cycleTabGroups falls back to group.representative when stored active tab was closed', async () => {
-            const group1 = new MockWorkspaceParent(containerA);
-            const group2 = new MockWorkspaceParent(containerA);
-            setRect(group1, 0, 0);
-            setRect(group2, 200, 0);
-
-            const a1 = leaf('a1', 'A1.md', group1, containerA);
-            const b1 = leaf('b1', 'B1.md', group2, containerA);
-            const b2_closed = leaf('b2', 'B2.md', group2, containerA);
-
-            app.workspace.allLeaves = [a1, b1];
-            app.workspace.rootLeaves = [a1, b1];
-            app.workspace.setActiveLeaf(a1);
-
-            // Stored leaf in group2 was closed (detached and parent set to null)
-            b2_closed.parent = null;
-            (plugin as any).tabGroupActiveLeaves.set(group2, b2_closed);
-
-            plugin.cycleTabGroups();
-
-            // Should cleanly fall back to b1 (the representative) instead of attempting to focus b2_closed
-            expect(app.workspace.activeLeaf).toBe(b1);
-        });
-
-        it('cycleTabGroups breaks spatial ties deterministically using group label', async () => {
-            const group1 = new MockWorkspaceParent(containerA);
-            const group2 = new MockWorkspaceParent(containerA);
-            // Identical coordinates
-            setRect(group1, 0, 0);
-            setRect(group2, 0, 0);
-
-            const zLeaf = leaf('z', 'Zebra.md', group1, containerA);
-            const aLeaf = leaf('a', 'Apple.md', group2, containerA);
-
-            app.workspace.allLeaves = [zLeaf, aLeaf];
-            app.workspace.rootLeaves = [zLeaf, aLeaf];
-            app.workspace.setActiveLeaf(zLeaf);
-
-            plugin.cycleTabGroups();
-            expect(app.workspace.activeLeaf).toBe(aLeaf);
-        });
-
         it('deduplication safely ignores non-file leaves without throwing an error', async () => {
             const group = new MockWorkspaceParent(containerA);
             const normal = leaf('n1', 'Note.md', group, containerA);

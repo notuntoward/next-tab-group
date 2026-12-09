@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest';
+import * as fs from 'fs';
+import * as path from 'path';
 import type { App, WorkspaceLeaf } from 'obsidian';
 import NextTabGroupPlugin, { type FuzzyMatch } from '../main.ts';
 import {
@@ -12,9 +14,11 @@ import {
 type TestPlugin = NextTabGroupPlugin & {
     getTabGroupMeta: (tab: TabInfo) => string;
     getTabSearchText: (tab: TabInfo) => string;
-    renderTabGroupSuggestion: (group: TabGroupInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean) => void;
+    renderTabSuggestion: (tab: TabInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean, match?: FuzzyMatch<TabInfo>) => void;
+    renderTabGroupSuggestion: (group: TabGroupInfo, el: HTMLElement, showGroup: boolean, showWindow: boolean, match?: FuzzyMatch<TabGroupInfo>) => void;
     groupSearch: (group: TabGroupInfo) => { text: string };
-    renderWindowSuggestion: (item: WindowInfo, el: HTMLElement) => void;
+    renderWindowSuggestion: (item: WindowInfo, el: HTMLElement, match?: FuzzyMatch<WindowInfo>) => void;
+    windowSearch: (item: WindowInfo) => { text: string };
 };
 
 interface TabGroupInfo {
@@ -116,6 +120,60 @@ function makeGroup(
         window: container.win,
     };
 }
+
+describe('switch picker title weights', () => {
+    it.each(['tab', 'tab-group', 'window'])('uses normal titles and bold matches in the %s picker', (kind) => {
+        const plugin = createPlugin(new MockApp());
+        const container = new MockWorkspaceContainer('root', window);
+        const rep = new MockWorkspaceLeaf('Alpha.md').setId('rep').setContainer(container);
+        const other = new MockWorkspaceLeaf('Zebra.md').setId('other').setContainer(container);
+        const group = makeGroup(container, { leaves: [rep, other], isCurrentGroup: true, relativeLabel: null });
+        const tab: TabInfo = { leaf: rep as unknown as WorkspaceLeaf, group, lastActive: 0 };
+        const item: WindowInfo = {
+            window, groups: [group], representative: tab.leaf, lastActive: 0,
+            label: 'Main window', isCurrentWindow: true,
+        };
+        const row = rowEl();
+        row.classList.add('suggestion-item');
+        const modal = document.createElement('div');
+        modal.classList.add(`ntg-picker-${kind}`);
+        modal.append(row);
+        const style = document.createElement('style');
+        style.textContent = '.suggestion-item { font-weight: 600; } .suggestion-highlight { font-weight: 900; }\n'
+            + fs.readFileSync(path.resolve(__dirname, '../styles.css'), 'utf8');
+        document.head.append(style);
+        document.body.append(modal);
+
+        try {
+            if (kind === 'tab') {
+                plugin.renderTabSuggestion(tab, row, false, false, { item: tab, match: { score: 1, matches: [[0, 5]] } });
+            } else if (kind === 'tab-group') {
+                const start = plugin.groupSearch(group).text.indexOf('Zebra');
+                plugin.renderTabGroupSuggestion(group, row, false, false, { item: group, match: { score: 1, matches: [[0, 5], [start, start + 5]] } });
+            } else {
+                const search = plugin.windowSearch(item).text;
+                const first = search.indexOf('Alpha');
+                const second = search.indexOf('Zebra');
+                plugin.renderWindowSuggestion(item, row, { item, match: { score: 1, matches: [[first, first + 5], [second, second + 5]] } });
+            }
+            const title = row.querySelector<HTMLElement>('.ntg-nav-primary')!;
+            const match = title.querySelector<HTMLElement>('.suggestion-highlight')!;
+            expect(title.textContent).toBe('Alpha.md');
+            expect(match.textContent).toBe('Alpha');
+            expect(getComputedStyle(title).fontWeight).toBe('400');
+            expect(getComputedStyle(match).fontWeight).toBe('700');
+            if (kind !== 'tab') {
+                const extra = row.querySelector<HTMLElement>('.ntg-scope-item-match')!;
+                expect(extra.textContent).toBe('Zebra.md');
+                expect(getComputedStyle(extra).fontWeight).toBe('400');
+                expect(getComputedStyle(extra.querySelector<HTMLElement>('.suggestion-highlight')!).fontWeight).toBe('700');
+            }
+        } finally {
+            modal.remove();
+            style.remove();
+        }
+    });
+});
 
 describe('tab group row metadata', () => {
     let app: MockApp;

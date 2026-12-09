@@ -3,7 +3,7 @@
   "name": "Next Tab Group",
   "version": "1.0.0",
   "minAppVersion": "1.14.0",
-  "description": "Cycle between tab groups, collect tabs into one group, rotate the workspace layout, switch between tabs/groups/windows, and deduplicate tabs.",
+  "description": "Switch between tabs, tab groups, and windows, collect tabs, rotate the workspace layout, and deduplicate tabs.",
   "author": "notuntoward",
   "authorUrl": "https://github.com/notuntoward",
   "isDesktopOnly": true

@@ -17,9 +17,8 @@ type TestPlugin = NextTabGroupPlugin & {
     getGroupsInWindow: (model: WorkspaceNavigationModel, targetWindow: Window | undefined) => TabGroupInfo[];
     getTabsInWindow: (model: WorkspaceNavigationModel, targetWindow: Window | undefined) => TabInfo[];
     getGroupForLeaf: (model: WorkspaceNavigationModel, leaf: WorkspaceLeaf | null) => TabGroupInfo | null;
-    switchToAnyTab: () => void;
+    switchToTab: () => void;
     switchToTabGroup: () => void;
-    switchToTabInGroup: () => void;
     switchToWindow: () => void;
     dedupeInGroup: () => Promise<void>;
     dedupeInAllGroups: () => Promise<void>;
@@ -217,17 +216,17 @@ describe('canonical model', () => {
             };
         }
 
-        it('switch to any tab contains all editor tabs from all windows', () => {
+        it('switch to tab contains all editor tabs from all windows', () => {
             const ar = arrange(app);
             app.workspace.setActiveLeaf(ar.mainA1);
             const cap = captureItems<TabInfo>(MockFuzzySuggestModal);
-            plugin.switchToAnyTab();
+            plugin.switchToTab();
             const ids = cap.captured!.getItems().map((t) => idOf(t.leaf)).sort();
             expect(ids).toEqual(['main-a1', 'main-a2', 'main-b1', 'popup-c1', 'popup-c2']);
             cap.restore();
         });
 
-        it('switch to any tab groups tabs by tab group within each window', () => {
+        it('switch to tab groups tabs by tab group within each window', () => {
             const ar = arrange(app);
             // Recencies chosen so Group A (main-a2) is fresher than Group B
             // (main-b1), and the pop-out group (popup-c2) is freshest overall.
@@ -239,7 +238,7 @@ describe('canonical model', () => {
             app.workspace.setActiveLeaf(ar.mainA1);
 
             const cap = captureItems<TabInfo>(MockFuzzySuggestModal);
-            plugin.switchToAnyTab();
+            plugin.switchToTab();
             const items = cap.captured!.getItems();
 
             // Active window block: Group A (main-a2, main-a1) then Group B
@@ -469,16 +468,6 @@ describe('canonical model', () => {
             expect(row.querySelector('.ntg-window-badge')).not.toBeNull();
         });
 
-        it('switch to tab in group skips the picker and switches when the group has two tabs', () => {
-            const ar = arrange(app);
-            app.workspace.setActiveLeaf(ar.mainA1);
-            const cap = captureItems<MockWorkspaceLeaf>(MockFuzzySuggestModal);
-            plugin.switchToTabInGroup();
-            expect(cap.captured).toBeUndefined();
-            expect(app.workspace.activeLeaf).toBe(ar.mainA2);
-            cap.restore();
-        });
-
         it('switch to window skips the picker when there are only two windows', () => {
             const ar = arrange(app);
             app.workspace.setActiveLeaf(ar.mainA1);
@@ -573,7 +562,7 @@ describe('canonical model', () => {
             expect((dup as unknown as MockWorkspaceLeaf).detached).toBe(true);
         });
 
-        it('switch to any tab keeps the active tab in its recency slot', () => {
+        it('switch to tab keeps the active tab in its recency slot', () => {
             const ar = arrange(app);
             // Give the active tab and its siblings distinct recencies so the
             // ordering is deterministic: main-a2 is the most recent non-active.
@@ -585,7 +574,7 @@ describe('canonical model', () => {
             app.workspace.setActiveLeaf(ar.mainA1);
 
             const cap = captureItems<TabInfo>(MockFuzzySuggestModal);
-            plugin.switchToAnyTab();
+            plugin.switchToTab();
             const items = cap.captured!.getItems();
 
             // Grouped by tab group within the current-window-first layout: the
@@ -600,7 +589,7 @@ describe('canonical model', () => {
             cap.restore();
         });
 
-        it('switch to any tab selects the globally most recent non-active tab, even across groups and windows', () => {
+        it('switch to tab selects the globally most recent non-active tab, even across groups and windows', () => {
             const ar = arrange(app);
             // The active tab is main-a1. The most recent non-active tab overall
             // is popup-c2 (recency 500), which lives in another window AND
@@ -616,7 +605,7 @@ describe('canonical model', () => {
             app.workspace.setActiveLeaf(ar.mainA1);
 
             const cap = captureItems<TabInfo>(MockFuzzySuggestModal);
-            plugin.switchToAnyTab();
+            plugin.switchToTab();
             const items = cap.captured!.getItems();
             const initialIndex = (cap.captured as unknown as { initialIndex: number }).initialIndex;
 
@@ -654,7 +643,7 @@ describe('canonical model', () => {
             cap.restore();
         });
 
-        it('switch to any tab lists tabs in pure recency order when grouping is off', () => {
+        it('switch to tab lists tabs in pure recency order when grouping is off', () => {
             const ar = arrange(app);
             setLastActive(plugin, 'main-a1', 100);
             setLastActive(plugin, 'main-a2', 300);
@@ -668,7 +657,7 @@ describe('canonical model', () => {
             plugin.settings.groupSwitchByContext = false;
 
             const cap = captureItems<TabInfo>(MockFuzzySuggestModal);
-            plugin.switchToAnyTab();
+            plugin.switchToTab();
             const ids = cap.captured!.getItems().map((t) => idOf(t.leaf));
             expect(ids).toEqual(['popup-c2', 'popup-c1', 'main-a2', 'main-b1', 'main-a1']);
             cap.restore();

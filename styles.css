@@ -324,6 +324,20 @@ body.theme-dark {
     flex-shrink: 1;
 }
 
+.ntg-picker-tab .ntg-nav-primary,
+.ntg-picker-tab-group .ntg-nav-primary,
+.ntg-picker-window .ntg-nav-primary,
+.ntg-picker-tab-group .ntg-scope-item-match,
+.ntg-picker-window .ntg-scope-item-match {
+    font-weight: 400;
+}
+
+.ntg-picker-tab .ntg-nav-primary .suggestion-highlight,
+.ntg-picker-tab-group .suggestion-highlight,
+.ntg-picker-window .suggestion-highlight {
+    font-weight: 700;
+}
+
 /* Non-Markdown extension tag, right-aligned like the file explorer's. It is
  * the last item of a flex row, so the auto margin pushes it to the edge. It
  * deliberately avoids Obsidian's .nav-file-tag, whose end padding would inset
@@ -616,10 +630,9 @@ body.theme-dark {
 
 .ntg-picker-collect { --ntg-picker-accent: var(--color-blue, #3b82f6); }
 .ntg-picker-dedupe { --ntg-picker-accent: var(--color-red, #e5484d); }
-/* The three tab switchers are one family (a set and its subsets): one color, matching their tab and group outlines. */
-.ntg-picker-any-tab,
-.ntg-picker-tab-group,
-.ntg-picker-tab-in-group { --ntg-picker-accent: var(--ntg-target-color); }
+/* The tab switchers share a color matching their tab and group outlines. */
+.ntg-picker-tab,
+.ntg-picker-tab-group { --ntg-picker-accent: var(--ntg-target-color); }
 .ntg-picker-window { --ntg-picker-accent: var(--color-green, #3fb950); }
 
 .ntg-picker-header {
