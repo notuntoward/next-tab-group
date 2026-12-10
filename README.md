@@ -7,6 +7,8 @@
 
 This plugin provides commands for efficient tab group navigation, tab/tab-group/window switching, workspace layout manipulation, and tab deduplication in Obsidian, inspired by Emacs window and frame commands; Obsidian tab groups are treated similarly to emacs windows; Obsidian pop out windows similar to other frames in Emacs.
 
+Inspired by [Emacs](https://www.gnu.org/software/emacs/emacs.html), "the original programmable power tool."
+
 # Commands
 
 ## Collect Tabs to Window
@@ -181,15 +183,26 @@ Use this when you know which group you want to focus but don't want to click thr
 Opens a fuzzy-completion prompt listing **every Obsidian window** (the main window and each pop-out), ordered by recency of its most recently used tab. Pick a window to focus it and activate its most recent tab. This is the fastest way to move between the main window and pop-out windows.
 
 
-# Page Color Prop / Supercharged Links Compatibility
-
-The "Switch to…" modals (Switch to tab, Switch to tab group, Switch to window) respect note colors applied by **Page Color Prop** and link styles from **Supercharged Links**. Every file-backed suggestion row exposes the standard data attributes (`data-path`, `data-href`, `data-link-path`, `data-link-data-href`) along with the `suggestion-title` / `data-link-text` markers those plugins target, so your existing color rules and link themes carry through automatically.
-
-No configuration is required — if Page Color Prop or Supercharged Links is enabled, the modal rows match the rest of your vault.
-
 # Settings
 
 The plugin adds a **Settings → Next Tab Group** tab with the following options:
+
+## Commands and Hotkeys
+
+Go to **Settings → Hotkeys** in Obsidian, search for each command, and assign one of the suggested shortcuts below or choose shortcuts that do not conflict with Obsidian or your operating system.
+
+| Command | Windows | macOS | Command ID |
+|:--|:--|:--|:--|
+| **Collect tabs to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>C</kbd> | `collect-tabs-to-window` |
+| **Rotate tab groups** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>→</kbd> | `rotate-tab-groups` |
+| **Rotate tab groups counterclockwise** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>←</kbd> | `rotate-tab-groups-counterclockwise` |
+| **Deduplicate tabs** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>D</kbd> | `dedupe-tabs` |
+| **Switch to tab** | <kbd>Ctrl</kbd> + <kbd>K</kbd> | <kbd>⌘</kbd> + <kbd>K</kbd> | `switch-to-tab` |
+| **Toggle previous tab** | <kbd>Ctrl</kbd> + <kbd>`</kbd> | <kbd>⌘</kbd> + <kbd>`</kbd> | `toggle-previous-tab` |
+| **Switch to tab group** | <kbd>Ctrl</kbd> + <kbd>G</kbd> | <kbd>⌘</kbd> + <kbd>G</kbd> | `switch-to-tab-group` |
+| **Switch to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> | `switch-to-window` |
+
+**Key symbols:** **⌘** Command &nbsp; **⌃** Control &nbsp; **⌥** Option &nbsp; **⇧** Shift &nbsp; **⏎** Enter &nbsp; **← → ↑ ↓** Arrow keys &nbsp; **⇥** Tab
 
 ## Deduplicate tabs
 
@@ -221,45 +234,8 @@ Each confirmation dialog lists every tab to be closed, grouped by note with coun
 
 The color is applied as a CSS custom property on every open window's `<body>`, so it automatically follows pop-out windows and updates instantly when you change the setting.
 
-# Setting Hotkeys
+# Page Color Prop / Supercharged Links Compatibility
 
-Go to **Settings → Hotkeys** in Obsidian, search for each command, and assign one of the suggested shortcuts below or choose shortcuts that do not conflict with Obsidian or your operating system.
+The "Switch to…" modals (Switch to tab, Switch to tab group, Switch to window) respect note colors applied by **Page Color Prop** and link styles from **Supercharged Links**. Every file-backed suggestion row exposes the standard data attributes (`data-path`, `data-href`, `data-link-path`, `data-link-data-href`) along with the `suggestion-title` / `data-link-text` markers those plugins target, so your existing color rules and link themes carry through automatically.
 
-| Command | Windows | macOS | Command ID |
-|:--|:--|:--|:--|
-| **Collect tabs to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>C</kbd> | `collect-tabs-to-window` |
-| **Rotate tab groups** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>→</kbd> | `rotate-tab-groups` |
-| **Rotate tab groups counterclockwise** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>←</kbd> | `rotate-tab-groups-counterclockwise` |
-| **Deduplicate tabs** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>D</kbd> | `dedupe-tabs` |
-| **Switch to tab** | <kbd>Ctrl</kbd> + <kbd>K</kbd> | <kbd>⌘</kbd> + <kbd>K</kbd> | `switch-to-tab` |
-| **Toggle previous tab** | <kbd>Ctrl</kbd> + <kbd>`</kbd> | <kbd>⌘</kbd> + <kbd>`</kbd> | `toggle-previous-tab` |
-| **Switch to tab group** | <kbd>Ctrl</kbd> + <kbd>G</kbd> | <kbd>⌘</kbd> + <kbd>G</kbd> | `switch-to-tab-group` |
-| **Switch to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> | `switch-to-window` |
-
-### Key symbols
-
-| Symbol | Meaning |
-|:--:|:--|
-| **⌘** | Command |
-| **⌃** | Control |
-| **⌥** | Option |
-| **⇧** | Shift |
-| **⏎** | Enter |
-| **← → ↑ ↓** | Arrow keys |
-| **⇥** | Tab |
-
-# Running Tests
-
-The repository hooks delegate attribution checks to the chezmoi-managed hooks
-under `~/.config/kilo/hooks`, then retain the existing pre-push test check.
-Install the shared hooks from [kilo-dotfiles](https://github.com/notuntoward/kilo-dotfiles)
-before committing or pushing; missing policy files fail closed.
-
-```bash
-npm test
-npm run test:typecheck
-```
-
-Tests live in `tests/` and use Vitest with jsdom. They cover single-group, multi-group, and multi-window deduplication scenarios, survivor selection, confirmation modal behavior, and non-file tab handling.
-
-The shared test setup spies on `window.focus()` because jsdom cannot foreground native windows. Calls remain assertable, DOM element focus is unchanged, and other jsdom errors are not suppressed. Native window activation still requires a manual Obsidian smoke test.
+No configuration is required — if Page Color Prop or Supercharged Links is enabled, the modal rows match the rest of your vault.
