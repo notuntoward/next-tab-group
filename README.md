@@ -51,11 +51,11 @@ The modal lists one row per window, plus an **All windows** row:
 - **↑ / ↓** move the highlight; **Space** toggles the checkbox on the highlighted row.
 - Clicking anywhere on a row toggles its checkbox without closing the modal.
 - A footer toolbar offers **Select all** and **Clear selection** (shown only while something is checked), plus **Cancel** and **Collect** buttons. **Tab / Shift+Tab** cycle through the filter box and toolbar buttons.
-- The Emacs motion keys shared by all of this plugin's modals work here too: **Ctrl+F** / **Ctrl+B** move the input cursor, **Ctrl+N** / **Ctrl+P** move the selection.
+- The Emacs motion keys shared by all of this plugin's modals work here too: **⌃F** / **⌃B** move the input cursor, **⌃N** / **⌃P** move the selection.
 
 **What gets collected**
 
-Pressing **Enter** or clicking **Collect** collects the highlighted row *plus* every checked row — checking rows only adds to the collection and never discards the row you explicitly chose. Collecting a single window behaves like the single-window case above; collecting several windows merges them:
+Pressing **Enter** or clicking **Collect** collects exactly the checked rows. The highlighted row is only a cursor: an unchecked row is never collected. With no rows checked, the modal stays open and reports that nothing was selected. Collecting a single window behaves like the single-window case above; collecting several windows merges them:
 
 - When collecting multiple selected windows, the destination is the **main window** if it is checked; otherwise it is the window the command was invoked from, as captured when the modal opened (so moving focus while the modal is up cannot redirect your tabs to the wrong window). Selecting just one window uses that window as the destination.
 - **Every tab group** of every selected window — including the destination's own other pre-existing groups — merges into one single tab group in the destination.
@@ -65,9 +65,10 @@ The **All windows** row is a shortcut for selecting everything, which always mer
 
 ## Rotate Tab Groups
 
-**Command ID:** `rotate-tab-groups`
+**Command IDs:** `rotate-tab-groups` and `rotate-tab-groups-counterclockwise`
 
 Performs a recursive **90° Clockwise Rotation** of the entire workspace layout. This behavior is *inspired by* Emacs’s `rotate-frame-clockwise` (from the `transpose-frame` package).
+Use **Rotate tab groups counterclockwise** for the opposite direction.
 
 **Side-by-side panes become stacked** (with the right pane moving to the bottom).
 ```text
@@ -118,7 +119,7 @@ Use this when you need to reorient your workspace layout for better screen utili
 
 **Command ID:** `dedupe-tabs`
 
-Closes duplicate tabs that point to the same file, leaving at most one tab per note within the chosen scope. Scopes, narrowest first:
+Closes duplicate tabs that point to the same file, leaving at most one tab per note within the chosen scope. Tabs backed by files are the only tabs considered; views and utilities such as the graph, Settings, and Daily Notes calendar are ignored. Scopes, narrowest first:
 
 - **This tab group**
 - **This window** (all of its tab groups)
@@ -139,7 +140,9 @@ For each duplicated file, the surviving tab is chosen in this order:
 2. The most recently visited tab in the active tab group.
 3. The most recently visited tab in the active window.
 4. The most recently visited tab in any other window.
-5. A stable fallback by leaf id.
+5. A deterministic fallback.
+
+After a vault restart or plugin reload, recent-tab information may be unavailable initially. In that case, the plugin chooses a surviving tab deterministically.
 
 The confirmation dialog settings below apply only when the command runs directly without the picker.
 
@@ -153,7 +156,7 @@ This replaces the `switch-to-any-tab` command ID; reassign any hotkey bound to t
 
 By default results are clustered by window and then tab group (freshest first). Disable **Settings → Next Tab Group → Group results by tab group and window** to list every tab in a single pure recency order instead.
 
-All fuzzy-completion modals in this plugin support Emacs-style motion keys: **Ctrl+F** / **Ctrl+B** move the input cursor right / left, and **Ctrl+N** / **Ctrl+P** move the selection down / up.
+All fuzzy-completion modals in this plugin support Emacs-style motion keys: **⌃N** / **⌃P** move the selection ↓ / ↑. With no search text, **← / →** and **⌃B / ⌃F** can also move spatially to the adjacent tab, tab group, or window (wrapping at the ends); once you type, they move the input cursor instead. This behavior is controlled by **Left/Right keys move to adjacent tabs** and is on by default.
 
 ## Toggle previous tab
 
@@ -177,13 +180,7 @@ Use this when you know which group you want to focus but don't want to click thr
 
 Opens a fuzzy-completion prompt listing **every Obsidian window** (the main window and each pop-out), ordered by recency of its most recently used tab. Pick a window to focus it and activate its most recent tab. This is the fastest way to move between the main window and pop-out windows.
 
-### What counts as a "duplicate"?
 
-Two tabs count as duplicates when they point to the same file in your vault. Tabs that aren't backed by a file (e.g. the graph view, settings, the daily note calendar) are ignored and never considered duplicates.
-
-### What if a tab's recency is unknown?
-
-The plugin tracks recency by listening for `active-leaf-change` events. After a vault restart, plugin reload, or the first time you run a dedupe command, recency may be unavailable for some tabs. In that case, a stable tie-break by leaf id is used so the result is deterministic.
 # Page Color Prop / Supercharged Links Compatibility
 
 The "Switch to…" modals (Switch to tab, Switch to tab group, Switch to window) respect note colors applied by **Page Color Prop** and link styles from **Supercharged Links**. Every file-backed suggestion row exposes the standard data attributes (`data-path`, `data-href`, `data-link-path`, `data-link-data-href`) along with the `suggestion-title` / `data-link-text` markers those plugins target, so your existing color rules and link themes carry through automatically.
@@ -205,14 +202,15 @@ Each confirmation dialog lists every tab to be closed, grouped by note with coun
 ## Switch tabs
 
 - **Group results by tab group and window** — When on (default), the "Switch to tab" and "Switch to tab group" modals cluster results by window and then tab group, with the freshest contexts first. When off, every result is listed in a single pure recency order, newest at the top.
+- **Left/Right keys move to adjacent tabs** — When on (default), ←/→ and ⌃B/⌃F move spatially between neighboring tabs, tab groups, or windows while the switch picker search box is empty. Once text is entered, they move the input cursor instead. ↑/↓ always move through the list.
 
 ## Tab highlighting
 
-- **Highlight the tab you will switch to** � While a Switch-to-tab modal is open, outlines the tab header that ENTER will switch to. On by default.
-- **Also outline the tab group you will switch to** � In Switch to tab, outlines the tab group of the target tab (only with more than one tab group). On by default.
-- **Also outline the window you will switch to** � In Switch to tab and Switch to tab group, outlines the target window in green (only with more than one window). On by default.
-- **Highlight the windows Collect tabs will gather** � In the Collect tabs picker, outlines each window whose tabs the selection (checked and highlighted rows) will collect. On by default.
-- **Highlight the tab groups Collect tabs will gather** � In the Collect tabs picker, outlines each tab group inside those windows. On by default.
+- **Highlight the tab you will switch to** — While a Switch-to-tab modal is open, outlines the tab header that Enter will switch to. On by default.
+- **Also outline the tab group you will switch to** — In Switch to tab, outlines the tab group of the target tab (only with more than one tab group). On by default.
+- **Also outline the window you will switch to** — In Switch to tab and Switch to tab group, outlines the target window in green (only with more than one window). On by default.
+- **Highlight the windows Collect tabs will gather** — In the Collect tabs picker, outlines each window whose checked tabs will be collected. On by default.
+- **Highlight the tab groups Collect tabs will gather** — In the Collect tabs picker, outlines each tab group inside those windows. On by default.
 - **Highlight the tabs Deduplicate tabs will close** — Marks duplicate tab headers with a soft red fill and red title. On by default.
 - **Highlight the tab Deduplicate tabs will keep** — Marks the surviving tab for each duplicated note in green. On by default.
 - **Highlight the tab groups Deduplicate tabs will clean** — Adds a solid red rim with a soft inner edge glow to groups that contain tabs to close. Keyboard previews of unchecked scopes get a dashed rim without the glow. On by default.
@@ -225,16 +223,30 @@ The color is applied as a CSS custom property on every open window's `<body>`, s
 
 # Setting Hotkeys
 
-1. Go to **Settings -> Hotkeys** in Obsidian.
-2. Search for:
-   - `Collect tabs to window`
-   - `Rotate tab groups`
-   - `Deduplicate tabs`
-   - `Switch to tab`
-   - `Toggle previous tab`
-   - `Switch to tab group`
-   - `Switch to window`
-3. Assign your preferred shortcuts (e.g., `Cmd+K` sequences or Function keys).
+Go to **Settings → Hotkeys** in Obsidian, search for each command, and assign one of the suggested shortcuts below or choose shortcuts that do not conflict with Obsidian or your operating system.
+
+| Command | Windows | macOS | Command ID |
+|:--|:--|:--|:--|
+| **Collect tabs to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>C</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>C</kbd> | `collect-tabs-to-window` |
+| **Rotate tab groups** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>→</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>→</kbd> | `rotate-tab-groups` |
+| **Rotate tab groups counterclockwise** | <kbd>Ctrl</kbd> + <kbd>Alt</kbd> + <kbd>←</kbd> | <kbd>⌘</kbd> + <kbd>⌥</kbd> + <kbd>←</kbd> | `rotate-tab-groups-counterclockwise` |
+| **Deduplicate tabs** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>D</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>D</kbd> | `dedupe-tabs` |
+| **Switch to tab** | <kbd>Ctrl</kbd> + <kbd>K</kbd> | <kbd>⌘</kbd> + <kbd>K</kbd> | `switch-to-tab` |
+| **Toggle previous tab** | <kbd>Ctrl</kbd> + <kbd>`</kbd> | <kbd>⌘</kbd> + <kbd>`</kbd> | `toggle-previous-tab` |
+| **Switch to tab group** | <kbd>Ctrl</kbd> + <kbd>G</kbd> | <kbd>⌘</kbd> + <kbd>G</kbd> | `switch-to-tab-group` |
+| **Switch to window** | <kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>W</kbd> | <kbd>⌘</kbd> + <kbd>⇧</kbd> + <kbd>W</kbd> | `switch-to-window` |
+
+### Key symbols
+
+| Symbol | Meaning |
+|:--:|:--|
+| **⌘** | Command |
+| **⌃** | Control |
+| **⌥** | Option |
+| **⇧** | Shift |
+| **⏎** | Enter |
+| **← → ↑ ↓** | Arrow keys |
+| **⇥** | Tab |
 
 # Running Tests
 
