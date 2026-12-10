@@ -10,6 +10,7 @@ import {
     MockNotice,
 } from './mocks/obsidian';
 import { setLastActive } from './helpers/recency';
+import { resetSessionWindowIndices } from 'commons/workspace';
 
 type TestPlugin = NextTabGroupPlugin & {
     switchToTab: () => void;
@@ -129,6 +130,7 @@ describe('switchToTab', () => {
     let windowContainer: MockWorkspaceContainer;
 
     beforeEach(() => {
+        resetSessionWindowIndices();
         app = new MockApp();
         // Use the global `window` for the main container so the plugin's
         // `win === window` main-window check matches (as in real Obsidian).

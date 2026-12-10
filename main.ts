@@ -6,14 +6,13 @@ import {
     Plugin,
     PluginSettingTab,
     Setting,
-    setIcon,
     WorkspaceLeaf,
 } from 'obsidian';
 import type { App, SettingDefinitionItem, WorkspaceParent } from 'obsidian';
 import { appendFileExtensionTag, updateElementPathDatasets } from './src/utils/dom';
 import { registerEmacsMotionKeys, mapFuzzyMatchesToDisplayText, renderHighlightedText, addPickerHeader, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from './src/utils/modal';
 import type { CollectChoice } from './src/ui/collect-tabs-modal';
-import { CollectTabsModal, describeWindow as formatWindowDescription, getSessionWindowIndex, getWindowIdentity } from './src/ui/collect-tabs-modal';
+import { CollectTabsModal, describeWindow as formatWindowDescription } from './src/ui/collect-tabs-modal';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
 import { joinedSearch, renderJoinedHits, uniqueTitles, type JoinedSearch } from './src/utils/search';
 import type { ScopeChoice, ScopeItem } from './src/ui/collect-tabs-modal';
@@ -21,7 +20,7 @@ import { DiagLog, FreezeWatchdog, summarizeLayout } from './src/utils/diagnostic
 import { dirname, join } from 'path';
 import { ringOrder, windowScreenRect, cyclicNeighbor, type Direction, type Rect } from 'commons/geometry';
 import * as kit from 'commons/workspace';
-import { neighborInTabStrip, LeafRecency } from 'commons/workspace';
+import { neighborInTabStrip, LeafRecency, getSessionWindowIndex, getWindowIdentity } from 'commons/workspace';
 import type { LeafLocation, TabEntry, TabGroup } from 'commons/workspace';
 import { forEachWindow, ownerWindow, setTimeoutIn } from 'commons/windows';
 import { raiseWindow } from 'commons/os';
@@ -333,56 +332,6 @@ export default class NextTabGroupPlugin extends Plugin {
         forEachWindow(this, (win) => {
             this.applyActiveTabColorsToWindow(win);
             return () => this.clearActiveTabColorsFromWindow(win);
-        });
-
-        this.addCommand({
-            id: 'preview-icon-sets',
-            name: 'Preview icon sets',
-            callback: () => {
-                const [collect, dedupe, tabGroup] = ["combine", "copy-minus", "layout-panel-top"];
-                const tabChoices = ["gallery-horizontal", "file-symlink", "bring-to-front", "arrow-right-left"];
-                const winChoices = ["picture-in-picture-2", "square-arrow-out-up-right", "external-link", "bring-to-front"];
-
-                const sets: [string, string[]][] = [];
-                let n = 1;
-                for (const tab of tabChoices) {
-                    for (const win of winChoices) {
-                        if (tab === win) continue;
-                        sets.push([`#${n++}`, [collect, dedupe, tab, tabGroup, win]]);
-                    }
-                }
-
-                const el = activeDocument.body.createDiv({
-                    attr: {
-                        style:
-                            "position:fixed;top:30px;left:30px;z-index:9999;max-height:85vh;overflow-y:auto;background:var(--background-primary);border:1px solid var(--background-modifier-border);padding:16px;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.3);",
-                    },
-                });
-                el.onclick = () => el.remove();
-
-                const header = el.createDiv({
-                    attr: { style: "display:flex;align-items:center;gap:12px;margin-bottom:8px;padding-bottom:6px;border-bottom:1px solid var(--background-modifier-border);font-weight:bold;font-size:12px;" },
-                });
-                header.createSpan({ text: "Set", attr: { style: "width:36px;" } });
-                for (const col of ["Collect", "Deduplicate", "Switch tab", "Tab group", "Switch window"]) {
-                    header.createSpan({ text: col, attr: { style: "width:130px;text-align:center;" } });
-                }
-
-                for (const [label, icons] of sets) {
-                    const row = el.createDiv({
-                        attr: { style: "display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--background-modifier-border);" },
-                    });
-                    row.createSpan({ text: label, attr: { style: "width:36px;font-weight:bold;font-size:12px;" } });
-                    for (const name of icons) {
-                        const cell = row.createDiv({
-                            attr: { style: "display:flex;flex-direction:column;align-items:center;width:130px;gap:4px;" },
-                        });
-                        setIcon(cell.createSpan(), name);
-                        cell.createSpan({ text: name, attr: { style: "font-size:10px;opacity:.75;text-align:center;" } });
-                    }
-                }
-                this.register(() => el.remove());
-            }
         });
 
         this.addCommand({
@@ -741,7 +690,7 @@ export default class NextTabGroupPlugin extends Plugin {
                     (a, b) => b.lastActive - a.lastActive || a.label.localeCompare(b.label),
                 );
                 const representative = windowGroups[0].representative;
-                const role = entry.isMain ? 'Main window' : `Pop-out ${entry.popoutOrdinal}`;
+                const role = entry.isMain ? 'Main window' : `Pop-out ${entry.identity}`;
 
                 return {
                     window: entry.window,
@@ -988,6 +937,7 @@ export default class NextTabGroupPlugin extends Plugin {
         showWindow: boolean,
         match?: FuzzyMatch<TabInfo>,
         currentLeaf: WorkspaceLeaf | null = this.getActiveLeafInFocusedWindow(),
+        windowInfo?: WindowInfo,
     ): void {
         const rawDisplayText = tab.leaf.getDisplayText();
         const matches = mapFuzzyMatchesToDisplayText(
@@ -1004,7 +954,7 @@ export default class NextTabGroupPlugin extends Plugin {
             rawDisplayText,
             matches,
             "",
-            undefined,
+            windowInfo,
             showWindow,
             true,
             tab.leaf === currentLeaf,
@@ -1040,7 +990,7 @@ export default class NextTabGroupPlugin extends Plugin {
         const isMain = windowInfo
             ? Boolean(windowInfo.isMainWindow)
             : this.isMainLeaf(leaf);
-        const info = windowInfo ?? ({ window: win, isMainWindow: isMain } as WindowInfo);
+        const info = windowInfo ?? { window: win, isMainWindow: isMain };
 
         if (showWindowId || showPositionColumn) {
             const badge = el.createSpan({ cls: "ntg-col-badge" }).createSpan({
@@ -1074,6 +1024,7 @@ export default class NextTabGroupPlugin extends Plugin {
         showTabCount: boolean,
         showWindow: boolean,
         match?: FuzzyMatch<TabGroupInfo>,
+        windowInfo?: WindowInfo,
     ): void {
         const title = group.representative.getDisplayText() || "Untitled tab";
 
@@ -1095,7 +1046,7 @@ export default class NextTabGroupPlugin extends Plugin {
             title,
             matches,
             count,
-            undefined,
+            windowInfo,
             showWindow,
             true,
             group.isCurrentGroup,
@@ -1854,7 +1805,7 @@ export default class NextTabGroupPlugin extends Plugin {
             scopes.push({
                 id: `window:${n}`,
                 kind: 'other-window',
-                label: `Window ${n}`,
+                label: `Window ${getWindowIdentity(winInfo)}`,
                 badge: String(n),
                 winInfo,
                 leaves: this.getTabsInWindow(model, winInfo.window).map((t) => t.leaf),
@@ -2460,7 +2411,10 @@ export default class NextTabGroupPlugin extends Plugin {
             "Select a tab",
             (tab) => this.getTabSearchText(tab),
             (tab) => this.focusLeafAndWindow(tab.leaf),
-            (tab, el, match) => this.renderTabSuggestion(tab, el, multipleWindows, match, activeLeaf),
+            (tab, el, match) => this.renderTabSuggestion(
+                tab, el, multipleWindows, match, activeLeaf,
+                model.windows.find((win) => win.window === tab.group.window),
+            ),
             initialIndex,
             (tab) => this.getLeafFileKey(tab.leaf),
             (tab) => this.switchTargets(tab.leaf, showGroup, multipleWindows),
@@ -2527,7 +2481,10 @@ export default class NextTabGroupPlugin extends Plugin {
             "Select a tab group",
             (group) => this.groupSearch(group).text,
             (group) => this.activateTabGroup(group.group, group.representative),
-            (group, el, match) => this.renderTabGroupSuggestion(group, el, showTabCount, multipleWindows, match),
+            (group, el, match) => this.renderTabGroupSuggestion(
+                group, el, showTabCount, multipleWindows, match,
+                model.windows.find((win) => win.window === group.window),
+            ),
             this.firstNonActiveIndex(
                 orderedGroups,
                 (group) =>

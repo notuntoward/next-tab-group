@@ -101,69 +101,9 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
         (globalThis as any).activeWindow = originalActiveWindow;
     });
 
-    it('previews the requested icon sets in the active document and dismisses on click', () => {
-        const popout = document.implementation.createHTMLDocument('popout');
-        const originalDocument = globalThis.activeDocument;
-        const augment = (element: HTMLElement): HTMLElement & {
-            createDiv: (options: { attr?: Record<string, string> }) => ReturnType<typeof augment>;
-            createSpan: (options?: { text?: string; attr?: Record<string, string> }) => ReturnType<typeof augment>;
-        } => {
-            const el = element as HTMLElement & {
-                createDiv: (options: { attr?: Record<string, string> }) => ReturnType<typeof augment>;
-                createSpan: (options?: { text?: string; attr?: Record<string, string> }) => ReturnType<typeof augment>;
-            };
-            const create = (tag: string, options?: { text?: string; attr?: Record<string, string> }) => {
-                const child = popout.createElement(tag);
-                if (options?.text) child.textContent = options.text;
-                for (const [name, value] of Object.entries(options?.attr ?? {})) {
-                    child.setAttribute(name, value);
-                }
-                el.appendChild(child);
-                return augment(child);
-            };
-            el.createDiv = (options) => create('div', options);
-            el.createSpan = (options) => create('span', options);
-            return el;
-        };
-        augment(popout.body);
-        globalThis.activeDocument = popout;
-        try {
-            const commands = (plugin as unknown as {
-                commands: Array<{ id: string; callback?: () => void }>;
-            }).commands;
-            const command = commands.find((item) => item.id === 'preview-icon-sets');
-            expect(command).toBeDefined();
-            command!.callback!();
-
-            const preview = popout.body.firstElementChild as HTMLElement;
-            expect(preview).not.toBeNull();
-            const rows = [...preview.querySelectorAll(':scope > div')].slice(1);
-            const tabChoices = ['gallery-horizontal', 'file-symlink', 'bring-to-front', 'arrow-right-left'];
-            const winChoices = ['picture-in-picture-2', 'square-arrow-out-up-right', 'external-link', 'bring-to-front'];
-            const expected: string[][] = [];
-            for (const tab of tabChoices) {
-                for (const win of winChoices) {
-                    if (tab !== win) expected.push(['combine', 'copy-minus', tab, 'layout-panel-top', win]);
-                }
-            }
-            expect(rows).toHaveLength(15);
-            expect(rows.map((row) => row.firstElementChild?.textContent))
-                .toEqual(Array.from({ length: 15 }, (_, i) => `#${i + 1}`));
-            expect(rows.map((row) => [...row.querySelectorAll('[data-icon]')].map((el) => el.getAttribute('data-icon'))))
-                .toEqual(expected);
-            expect([...preview.querySelectorAll(':scope > div:first-child span')].map((el) => el.textContent))
-                .toEqual(['Set', 'Collect', 'Deduplicate', 'Switch tab', 'Tab group', 'Switch window']);
-            expect(document.body.children).toHaveLength(0);
-            preview.click();
-            expect(popout.body.firstElementChild).toBeNull();
-
-            command!.callback!();
-            expect(popout.body.firstElementChild).not.toBeNull();
-            plugin.unload();
-            expect(popout.body.firstElementChild).toBeNull();
-        } finally {
-            globalThis.activeDocument = originalDocument;
-        }
+    it('does not register the icon preview command', () => {
+        const commands = (plugin as unknown as { commands: Array<{ id: string }> }).commands;
+        expect(commands.map((command) => command.id)).not.toContain('preview-icon-sets');
     });
 
     describe('Window Isolation Guardrails', () => {

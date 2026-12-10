@@ -4,7 +4,8 @@ import * as kit from 'commons/workspace';
 import NextTabGroupPlugin from '../main.ts';
 import { MockApp, MockWorkspaceContainer, MockWorkspaceLeaf, MockWorkspaceParent } from './mocks/obsidian';
 import { setLastActive } from './helpers/recency';
-import { CollectTabsModal, getSessionWindowIndex, resetSessionWindowIndices } from '../src/ui/collect-tabs-modal';
+import { CollectTabsModal } from '../src/ui/collect-tabs-modal';
+import { getSessionWindowIndex, resetSessionWindowIndices } from 'commons/workspace';
 import type { WindowInfo } from '../main';
 
 describe('Phase 1b owner-window cleanup', () => {
@@ -142,6 +143,7 @@ describe('commons adoption: the plugin model is the commons model plus labels', 
     let popContainer: MockWorkspaceContainer;
 
     beforeEach(async () => {
+        resetSessionWindowIndices();
         app = new MockApp();
         mainContainer = new MockWorkspaceContainer('root', globalThis.window);
         popContainer = new MockWorkspaceContainer('window', { closed: false } as unknown as Window);
@@ -214,9 +216,28 @@ describe('commons adoption: the plugin model is the commons model plus labels', 
 
         expect(main.window).toBe(globalThis.window);
         expect(main.label).toMatch(/^Main window — /);
-        expect(popout.label).toMatch(/^Pop-out 1 — /);
+        expect(popout.label).toMatch(/^Pop-out 2 — /);
         expect(main.isCurrentWindow).toBe(true);
         expect(popout.isCurrentWindow).toBe(false);
+    });
+
+    it('keeps window labels aligned with session identities when recency changes', () => {
+        const ar = arrange();
+        const secondContainer = new MockWorkspaceContainer('window', { closed: false } as unknown as Window);
+        const second = leaf('second', 'Second.md', new MockWorkspaceParent(secondContainer), secondContainer);
+        app.workspace.allLeaves.push(second);
+
+        const initial = plugin.buildNavigationModel(asLeaf(ar.a1));
+        const firstPop = initial.windows.find((w) => w.window === popContainer.win)!;
+        const secondPop = initial.windows.find((w) => w.window === secondContainer.win)!;
+        expect(firstPop.label).toContain(`Pop-out ${getSessionWindowIndex(firstPop)} —`);
+        expect(secondPop.label).toContain(`Pop-out ${getSessionWindowIndex(secondPop)} —`);
+
+        setLastActive(plugin, 'second', 500);
+        const reordered = plugin.buildNavigationModel(asLeaf(ar.a1));
+        for (const win of reordered.windows.filter((w) => !w.isMainWindow)) {
+            expect(win.label).toContain(`Pop-out ${getSessionWindowIndex(win)} —`);
+        }
     });
 
     it('keeps its own ordering: recency first, then label, for groups and windows', () => {

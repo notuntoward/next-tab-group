@@ -42,7 +42,7 @@ With two or more windows open (main window plus pop-outs), the command opens a *
 
 The modal lists one row per window, plus an **All windows** row:
 
-- Each window row shows its first two tab titles with a `+N` count for the rest, plus one compact identity tile: **M** is the main window, and pop-out numbers stay stable for the Obsidian session. A small dot marks the current window or item, as appropriate for the picker. In tab and tab-group pickers it marks the exact active tab or group; in window and collection pickers it marks the window where the command opened. The identity is omitted when window identity is unnecessary.
+- Each window row shows its first two tab titles with a `+N` count for the rest, plus one compact identity tile: **M** is the main window, and pop-outs receive session-stable numbers starting at **2**, shared by all commands. Numbers are not reused when a window closes. A small dot marks the current window or item, as appropriate for the picker. In tab and tab-group pickers it marks the exact active tab or group; in window and collection pickers it marks the window where the command opened. The identity is omitted when window identity is unnecessary.
 - Every row has a checkbox. The current-window row starts checked. The summary shows the destination: the main window when included; otherwise the selected single window, or for multiple selected windows, the command's current window when selected and the first selected window otherwise.
 - Type in the filter box to narrow rows by tab title or window number.
 

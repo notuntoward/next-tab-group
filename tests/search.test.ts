@@ -1,7 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import type { App, WorkspaceLeaf } from 'obsidian';
 import { matchParts, joinedSearch, statusWords, uniqueTitles } from '../src/utils/search';
-import { CollectTabsModal, resetSessionWindowIndices } from '../src/ui/collect-tabs-modal';
+import { CollectTabsModal } from '../src/ui/collect-tabs-modal';
+import { resetSessionWindowIndices } from 'commons/workspace';
 import type { WindowInfo } from '../main';
 import { MockApp, MockWorkspaceLeaf } from './mocks/obsidian';
 

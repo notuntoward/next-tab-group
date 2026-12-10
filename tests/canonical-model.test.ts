@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { App, WorkspaceLeaf, WorkspaceParent } from 'obsidian';
 import NextTabGroupPlugin from '../main.ts';
 import {
@@ -9,6 +9,8 @@ import {
     MockFuzzySuggestModal,
 } from './mocks/obsidian';
 import { setLastActive } from './helpers/recency';
+import { CollectTabsModal } from '../src/ui/collect-tabs-modal';
+import { resetSessionWindowIndices } from 'commons/workspace';
 
 type TestPlugin = NextTabGroupPlugin & {
     buildNavigationModel: (activeLeaf: WorkspaceLeaf | null) => WorkspaceNavigationModel;
@@ -23,6 +25,8 @@ type TestPlugin = NextTabGroupPlugin & {
     dedupeInGroup: () => Promise<void>;
     dedupeInAllGroups: () => Promise<void>;
     dedupeInAllWindows: () => Promise<void>;
+    runDedupeTabs: () => Promise<void>;
+    isMainLeaf: (leaf: WorkspaceLeaf | null) => boolean;
 };
 
 interface LeafLocation {
@@ -170,6 +174,7 @@ describe('canonical model', () => {
     let plugin: TestPlugin;
 
     beforeEach(async () => {
+        resetSessionWindowIndices();
         app = new MockApp();
         plugin = createPlugin(app);
         await plugin.onload();
@@ -215,6 +220,67 @@ describe('canonical model', () => {
                 },
             };
         }
+
+        it('uses the canonical window identity for tab and group picker badges', () => {
+            const ar = arrange(app);
+            app.workspace.setActiveLeaf(ar.mainA1);
+            vi.spyOn(plugin, 'isMainLeaf').mockReturnValue(false);
+
+            const tabs = captureItems<TabInfo>(MockFuzzySuggestModal);
+            plugin.switchToTab();
+            const mainTab = tabs.captured!.getItems().find((tab) => tab.leaf === asLeaf(ar.mainA1))!;
+            const tabRow = rowEl();
+            tabs.captured!.renderSuggestion({ item: mainTab, match: { score: 1, matches: [] } }, tabRow);
+            expect(tabRow.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+            tabs.captured!.close();
+            tabs.restore();
+
+            const groups = captureItems<TabGroupInfo>(MockFuzzySuggestModal);
+            plugin.switchToTabGroup();
+            const mainGroup = groups.captured!.getItems().find((group) => group.group === ar.groupA)!;
+            const groupRow = rowEl();
+            groups.captured!.renderSuggestion({ item: mainGroup, match: { score: 1, matches: [] } }, groupRow);
+            expect(groupRow.querySelector('.ntg-window-badge')?.textContent).toBe('M');
+            groups.captured!.close();
+            groups.restore();
+        });
+
+        it('shows the same pop-out identity in tab, group and deduplication pickers', async () => {
+            const ar = arrange(app);
+            const duplicate = leaf('duplicate', 'Main-A1.md', ar.groupC, ar.popupC1.getContainer() as MockWorkspaceContainer);
+            const mainDuplicate = leaf('main-duplicate', 'Main-A1.md', ar.groupA, ar.mainA1.getContainer() as MockWorkspaceContainer);
+            app.workspace.allLeaves.push(duplicate, mainDuplicate);
+            app.workspace.setActiveLeaf(ar.mainA1);
+
+            const tabs = captureItems<TabInfo>(MockFuzzySuggestModal);
+            plugin.switchToTab();
+            const popTab = tabs.captured!.getItems().find((tab) => tab.leaf === asLeaf(duplicate))!;
+            const tabRow = rowEl();
+            tabs.captured!.renderSuggestion({ item: popTab, match: { score: 1, matches: [] } }, tabRow);
+            expect(tabRow.querySelector('.ntg-window-badge')?.textContent).toBe('2');
+            tabs.captured!.close();
+            tabs.restore();
+
+            const groups = captureItems<TabGroupInfo>(MockFuzzySuggestModal);
+            plugin.switchToTabGroup();
+            const popGroup = groups.captured!.getItems().find((group) => group.group === ar.groupC)!;
+            const groupRow = rowEl();
+            groups.captured!.renderSuggestion({ item: popGroup, match: { score: 1, matches: [] } }, groupRow);
+            expect(groupRow.querySelector('.ntg-window-badge')?.textContent).toBe('2');
+            groups.captured!.close();
+            groups.restore();
+
+            let dedupe: CollectTabsModal | undefined;
+            const open = vi.spyOn(CollectTabsModal.prototype, 'open').mockImplementation(function (this: CollectTabsModal) {
+                dedupe = this;
+            });
+            await plugin.runDedupeTabs();
+            open.mockRestore();
+            const popScope = dedupe!.getSuggestions('').find((row) => row.kind === 'scope' && row.winInfo?.window === ar.popupWin)!;
+            const dedupeRow = rowEl();
+            dedupe!.renderSuggestion(popScope, dedupeRow);
+            expect(dedupeRow.querySelector('.ntg-window-badge')?.textContent).toBe('2');
+        });
 
         it('switch to tab contains all editor tabs from all windows', () => {
             const ar = arrange(app);

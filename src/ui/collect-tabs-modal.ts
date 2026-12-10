@@ -1,5 +1,5 @@
 import { App, Notice, SuggestModal, WorkspaceLeaf } from 'obsidian';
-import { getLeafFileKey, isLeafDetached } from 'commons/workspace';
+import { getLeafFileKey, isLeafDetached, getSessionWindowIndex, getWindowIdentity } from 'commons/workspace';
 import { applyFilePageColor } from 'commons/color';
 import { ownerWindow, setTimeoutIn } from 'commons/windows';
 import { addPickerHeader, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from '../utils/modal';
@@ -41,10 +41,6 @@ export interface ScopeChoice {
     searchTitles?: string[];
     /** The window this row stands for, if any (enables Left/Right and window hover). */
     winInfo?: WindowInfo;
-}
-
-export function getWindowIdentity(winInfo: WindowInfo): string {
-    return winInfo.isMainWindow ? 'M' : String(getSessionWindowIndex(winInfo));
 }
 
 export interface CollectModalOptions {
@@ -92,36 +88,6 @@ export type ScopeItem = {
     /** Happens only if the row is checked; drawn muted. */
     pending?: boolean;
 };
-
-const sessionWindowIndices = new Map<Window | object, number>();
-let nextSessionIndex = 2; // 1 is reserved for the main window
-
-export function resetSessionWindowIndices(): void {
-    sessionWindowIndices.clear();
-    nextSessionIndex = 2;
-}
-
-export function getSessionWindowIndex(winInfo: WindowInfo): number {
-    const isMain = winInfo.isMainWindow;
-    if (isMain) {
-        if (winInfo.window) {
-            sessionWindowIndices.set(winInfo.window, 1);
-        } else {
-            sessionWindowIndices.set(winInfo, 1);
-        }
-        return 1;
-    }
-
-    const key: Window | object = winInfo.window ?? winInfo;
-    const existing = sessionWindowIndices.get(key);
-    if (existing !== undefined) {
-        return existing;
-    }
-
-    const assigned = nextSessionIndex++;
-    sessionWindowIndices.set(key, assigned);
-    return assigned;
-}
 
 function truncateTitle(str: string, maxLen = 25): string {
     if (str.length <= maxLen) return str;

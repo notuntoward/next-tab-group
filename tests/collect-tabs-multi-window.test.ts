@@ -12,7 +12,8 @@ import {
 import { setLastActive } from './helpers/recency';
 import * as fs from 'fs';
 import * as path from 'path';
-import { CollectTabsModal, CollectChoice, resetSessionWindowIndices } from '../src/ui/collect-tabs-modal';
+import { CollectTabsModal, CollectChoice } from '../src/ui/collect-tabs-modal';
+import { resetSessionWindowIndices } from 'commons/workspace';
 import type { WindowInfo } from '../main';
 
 type TestPlugin = NextTabGroupPlugin & {
