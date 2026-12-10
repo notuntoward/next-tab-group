@@ -5,9 +5,9 @@
 [![OpenSSF Scorecard](https://github.com/notuntoward/next-tab-group/actions/workflows/scorecard.yml/badge.svg)](https://github.com/notuntoward/next-tab-group/actions/workflows/scorecard.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/notuntoward/next-tab-group/badge)](https://securityscorecards.dev/viewer/?uri=github.com/notuntoward/next-tab-group)
 
-This plugin provides commands for efficient tab group navigation, tab/tab-group/window switching, workspace layout manipulation, and tab deduplication in Obsidian, inspired by Emacs window and frame commands; Obsidian tab groups are treated similarly to emacs windows; Obsidian pop out windows similar to other frames in Emacs.
+Efficient tab group navigation, tab/tab-group/window switching, workspace layout manipulation, and tab deduplication.  If you've got a screen full of window and windows full of tabs, then you'll like this
 
-Inspired by [Emacs](https://www.gnu.org/software/emacs/emacs.html), "the original programmable power tool."
+Inspired by [Emacs](https://www.gnu.org/software/emacs/emacs.html), the original programmable power tool.
 
 # Commands
 
