@@ -6,6 +6,7 @@ import {
     MockWorkspaceContainer,
     MockWorkspaceLeaf,
     MockWorkspaceParent,
+    MockWorkspaceSplit,
 } from './mocks/obsidian';
 
 type TestPlugin = NextPlugin & {
@@ -100,6 +101,31 @@ describe('rotateTabGroups (in-place, no detach)', () => {
         // No split means no rotation happened — tree is preserved.
         const detached = (app.workspace.allLeaves as unknown as MockWorkspaceLeaf[]).filter((l) => l.detached);
         expect(detached).toHaveLength(0);
+    });
+
+    it('keeps the main root split vertical so the rotation survives a reload', async () => {
+        // Workspace.setLayout restores the root split as vertical whatever was saved.
+        const root = new MockWorkspaceSplit(app.workspace, 'vertical');
+        (app.workspace as unknown as { rootSplit: unknown }).rootSplit = root;
+        const groups = ['a', 'b'].map((id) => {
+            const g = makeGroup([mockLeaf(id, `${id}.md`, container)], container);
+            (g as unknown as { type: string }).type = 'tabs';
+            return g;
+        });
+        groups.forEach((g, i) => root.insertChild(i, g));
+        app.workspace.allLeaves = groups.flatMap((g) => g.children) as unknown as MockWorkspaceLeaf[];
+        app.workspace.setActiveLeaf(groups[0].children[0] as unknown as MockWorkspaceLeaf);
+
+        const directions: string[] = [];
+        for (let i = 0; i < 4; i++) {
+            await plugin.rotateTabGroups();
+            expect(root.direction).toBe('vertical');
+            expect(root.children).toHaveLength(1);
+            const inner = root.children[0] as unknown as MockWorkspaceSplit;
+            expect(new Set(inner.children)).toEqual(new Set(groups));
+            directions.push(inner.direction);
+        }
+        expect(directions).toEqual(['horizontal', 'vertical', 'horizontal', 'vertical']);
     });
 
     it('only rotates splits belonging to the active leaf window, leaving other windows untouched', async () => {
