@@ -57,11 +57,16 @@
     width: 100%;
 }
 
-.suggestion-item .ntg-nav-primary {
+.suggestion-item .ntg-nav-primary,
+.ntg-scope-item-title {
+    flex: 0 1 auto;
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+}
+
+.suggestion-item .ntg-nav-primary {
     color: inherit;
 }
 
@@ -74,6 +79,7 @@
 }
 
 .suggestion-item .ntg-nav-secondary {
+    flex-shrink: 0;
     min-width: 0;
     overflow: hidden;
     text-align: right;
@@ -566,13 +572,6 @@ body.theme-dark {
 /* What happens only if this row is checked. */
 .ntg-scope-item.ntg-scope-item-pending {
     color: var(--text-muted);
-}
-
-.ntg-scope-item-title {
-    flex: 0 1 auto;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
 }
 
 .ntg-scope-item-suffix,

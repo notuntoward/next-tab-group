@@ -185,6 +185,33 @@ describe('tab group row metadata', () => {
         plugin = createPlugin(app);
     });
 
+    it('preserves metadata and exposes the full title when a switch row is constrained', () => {
+        const title = 'A very long representative title that needs to be truncated.html';
+        const rep = new MockWorkspaceLeaf(title).setId('rep');
+        const group = makeGroup(container, { leaves: [rep], isCurrentGroup: false, relativeLabel: null });
+        const row = rowEl();
+        row.classList.add('suggestion-item');
+        const style = document.createElement('style');
+        style.textContent = fs.readFileSync(path.resolve(__dirname, '../styles.css'), 'utf8');
+        document.head.append(style);
+        document.body.append(row);
+
+        try {
+            plugin.renderTabGroupSuggestion(group, row, true, false);
+            const primary = row.querySelector<HTMLElement>('.ntg-nav-primary')!;
+            const secondary = row.querySelector<HTMLElement>('.ntg-nav-secondary')!;
+            expect(getComputedStyle(secondary).flexShrink).toBe('0');
+            expect(primary.title).toBe(title);
+            expect(getComputedStyle(primary).minWidth).toBe('0px');
+            expect(getComputedStyle(primary).textOverflow).toBe('ellipsis');
+            expect(secondary.textContent).toBe('1 tab');
+            expect(row.querySelector('.ntg-file-ext')?.textContent).toBe('HTML');
+        } finally {
+            row.remove();
+            style.remove();
+        }
+    });
+
     it('shows the tab count without a location label for the current group', () => {
         const leaves = [
             new MockWorkspaceLeaf('A.md').setId('a'),

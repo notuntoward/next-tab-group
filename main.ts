@@ -1011,6 +1011,7 @@ export default class NextTabGroupPlugin extends Plugin {
         const primary = colContent.createSpan({
             cls: "ntg-desc-primary ntg-nav-primary data-link-text",
         });
+        primary.title = title;
         renderHighlightedText(primary, title, matches);
         applyFilePageColor(this.app, primary, filePath);
         if (secondary) colContent.createSpan({ cls: "ntg-desc-separator", text: "·" });
