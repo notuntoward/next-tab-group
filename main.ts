@@ -16,7 +16,7 @@ import type { CollectChoice } from './src/ui/collect-tabs-modal';
 import { CollectTabsModal, describeWindow as formatWindowDescription, getSessionWindowIndex, getWindowIdentity } from './src/ui/collect-tabs-modal';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
 import { joinedSearch, renderJoinedHits, uniqueTitles, type JoinedSearch } from './src/utils/search';
-import type { ScopeChoice } from './src/ui/collect-tabs-modal';
+import type { ScopeChoice, ScopeItem } from './src/ui/collect-tabs-modal';
 import { DiagLog, FreezeWatchdog, summarizeLayout } from './src/utils/diagnostics';
 import { dirname, join } from 'path';
 import { ringOrder, windowScreenRect, cyclicNeighbor, type Direction, type Rect } from 'commons/geometry';
@@ -119,6 +119,21 @@ interface DedupeScope {
     leaves: WorkspaceLeaf[];
     confirmKey: 'confirmDedupeGroup' | 'confirmDedupeAllGroups' | 'confirmDedupeAllWindows';
     title: string;
+}
+
+/** A picker row's tabs: what it closes, the kept copies it lists, and each closing tab's surviving copy. */
+interface DedupeRowOutcome {
+    removed: WorkspaceLeaf[];
+    kept: WorkspaceLeaf[];
+    keptBy: Map<WorkspaceLeaf, WorkspaceLeaf>;
+}
+
+/** One line of a picker row: a tab it closes or keeps; `pending` lines happen only if the row is checked. */
+interface DedupeListItem {
+    kind: 'close' | 'keep';
+    leaf: WorkspaceLeaf;
+    keptBy?: WorkspaceLeaf;
+    pending: boolean;
 }
 
 export interface WindowInfo {
@@ -609,6 +624,21 @@ export default class NextTabGroupPlugin extends Plugin {
                 a.label.localeCompare(b.label),
         );
     }
+
+    /**
+     * Each editor leaf's position on screen, in the order the Left/Right keys
+     * walk: windows and their tab groups clockwise, then tabs left to right.
+     */
+    spatialLeafOrder(model: WorkspaceNavigationModel): Map<WorkspaceLeaf, number> {
+        const order = new Map<WorkspaceLeaf, number>();
+        for (const win of this.getRingWindows(model.windows)) {
+            for (const group of this.getRingGroups(win.groups)) {
+                for (const leaf of group.leaves) order.set(leaf, order.size);
+            }
+        }
+        return order;
+    }
+
     private capitalizeFirst(value: string): string {
         return value.length === 0
             ? value
@@ -1453,9 +1483,16 @@ export default class NextTabGroupPlugin extends Plugin {
             return;
         }
 
-        // Perform recursive 90-degree rotation on the split tree
+        // Perform recursive 90-degree rotation on the split tree. Obsidian reloads the
+        // main root split as vertical, so a single child split carries the rotation and
+        // a root left horizontal is rebuilt as vertical-over-horizontal (persists).
+        const topChildren = highestSplit.children;
+        const target = !highestSplit.parent && topChildren?.length === 1 && topChildren[0].direction
+            ? topChildren[0]
+            : highestSplit;
         this.logLayout('rotate before');
-        this.rotateSplit(highestSplit, activeWin, spin);
+        this.rotateSplit(target, activeWin, spin);
+        kit.normalizeRootSplitDirection(this.app);
         this.logLayout('rotate after');
 
         // Notify Obsidian to re-render layout bounds and tab header containers
@@ -1713,7 +1750,7 @@ export default class NextTabGroupPlugin extends Plugin {
 
         const summary = doc.createElement('p');
         summary.classList.add('ntg-dedupe-summary');
-        summary.textContent = `Will close ${this.describeClosures(removed, model)}, duplicates of ${entries.length} note${entries.length === 1 ? '' : 's'}. Red outlines in the workspace are closed, green are kept.`;
+        summary.textContent = `Will close ${this.describeClosures(removed, model)}, duplicates of ${entries.length} note${entries.length === 1 ? '' : 's'}. Red marks tabs to close, green marks tabs to keep.`;
         root.appendChild(summary);
 
         if (entries.length > 0) {
@@ -1851,10 +1888,10 @@ export default class NextTabGroupPlugin extends Plugin {
     private pickerDedupeScopes(
         scopes: DedupeScope[],
         activeLeaf: WorkspaceLeaf | null,
-    ): Array<DedupeScope & { removeCount: number; removed: WorkspaceLeaf[]; kept: WorkspaceLeaf[] }> {
+    ): Array<DedupeScope & { removeCount: number }> {
         const windowScopes = scopes.filter((s) => s.kind === 'window' || s.kind === 'other-window');
         const seen = new Set<string>();
-        const rows: Array<DedupeScope & { removeCount: number; removed: WorkspaceLeaf[]; kept: WorkspaceLeaf[] }> = [];
+        const rows: Array<DedupeScope & { removeCount: number }> = [];
         for (const scope of scopes) {
             if (scope.kind === 'all' && windowScopes.length <= 1) continue;
             const plan = this.planDedupe(scope.leaves, activeLeaf);
@@ -1868,7 +1905,7 @@ export default class NextTabGroupPlugin extends Plugin {
                 if (seen.has(key)) continue;
                 seen.add(key);
             }
-            rows.push({ ...scope, removeCount: removed.length, removed, kept: plan?.survivors ?? [] });
+            rows.push({ ...scope, removeCount: removed.length });
         }
         // As in Collect tabs, "All windows" is the second most likely choice,
         // so it goes right after the first row.
@@ -1919,7 +1956,7 @@ export default class NextTabGroupPlugin extends Plugin {
 
         // One possible action and no confirmation wanted: just do it. When the
         // user wants to confirm, show the picker even for one action, because
-        // it previews what closes (rows, tab/group outlines, footer) far
+        // it previews what closes (rows, tab/group marks, footer) far
         // better than a plain confirmation dialog.
         if (scopes.length === 1 && !this.settings[scopes[0].confirmKey]) {
             await this.runDedupeScope(scopes[0], activeLeaf);
@@ -1928,19 +1965,47 @@ export default class NextTabGroupPlugin extends Plugin {
 
         const pickerScopes = this.pickerDedupeScopes(this.buildDedupeScopes(activeLeaf, model), activeLeaf);
         const spansWindows = (s: DedupeScope) => s.kind === 'all';
-        const leafName = (leaf: WorkspaceLeaf, withWindow: boolean) => {
-            const title = leaf.getDisplayText() || 'Untitled';
-            if (!withWindow) return title;
+        const windowIdOf = (leaf: WorkspaceLeaf) => {
             const win = this.getWindowForLeaf(leaf);
             const info = model.windows.find((w) => w.window === win);
-            return info ? `${title} (window ${getWindowIdentity(info)})` : title;
+            return info ? getWindowIdentity(info) : undefined;
+        };
+        const leafName = (leaf: WorkspaceLeaf, withWindow: boolean) => {
+            const text = leaf.getDisplayText() || 'Untitled';
+            if (!withWindow) return { text };
+            const id = windowIdOf(leaf);
+            return id ? { text, suffix: `(window ${id})` } : { text };
         };
         const firstNonEmpty = pickerScopes.findIndex((s) => s.removeCount > 0);
+        const hasGroupRow = pickerScopes.some((scope) => scope.kind === 'group');
+        const multiWindow = model.windows.length > 1;
+        // A tab outside the row's own window or group is named with its window.
+        const named = (scope: DedupeScope, l: WorkspaceLeaf) =>
+            leafName(l, multiWindow && (spansWindows(scope) || !scope.leaves.includes(l)));
+        // Where a closing tab's surviving copy is, when the row does not list it.
+        const keptIn = (close: WorkspaceLeaf, survivor: WorkspaceLeaf): Pick<ScopeItem, 'keptBy' | 'keptIn' | 'keptInTitle'> => {
+            const id = windowIdOf(survivor);
+            if (multiWindow && id && id !== windowIdOf(close)) return { keptBy: survivor, keptIn: id, keptInTitle: `window ${id}` };
+            const where = survivor.parent === activeLeaf?.parent ? 'this group'
+                : survivor.parent === close.parent ? 'same group' : 'other group';
+            return { keptBy: survivor, keptIn: where, keptInTitle: where };
+        };
+        const scopeItems = (scope: DedupeScope, list: DedupeListItem[]): ScopeItem[] => {
+            const listedKeeps = new Set(list.filter((it) => it.kind === 'keep').map((it) => it.leaf));
+            return list.map(({ kind, leaf: l, keptBy, pending }) => ({
+                kind,
+                ...named(scope, l),
+                ...(keptBy && !listedKeeps.has(keptBy) ? keptIn(l, keptBy) : {}),
+                ...(pending ? { pending } : {}),
+                path: this.getLeafFileKey(l),
+                leaf: l,
+            }));
+        };
         const rows: ScopeChoice[] = pickerScopes.map((scope, i) => {
-            const isHere = scope.kind === 'window' && Boolean(scope.winInfo);
+            const isHere = scope.kind === 'group'
+                || (!hasGroupRow && scope.kind === 'window' && Boolean(scope.winInfo));
             // Window identity is omitted for single-window scopes; position stays distinct.
-            const multi = model.windows.length > 1;
-            const single = !multi && scope.kind === 'window';
+            const single = !multiWindow && scope.kind === 'window';
             return {
                 kind: 'scope' as const,
                 id: scope.id,
@@ -1950,16 +2015,39 @@ export default class NextTabGroupPlugin extends Plugin {
                 checked: i === Math.max(0, firstNonEmpty),
                 badge: single ? '' : scope.badge,
                 winInfo: scope.kind === 'window' || scope.kind === 'other-window' ? scope.winInfo : undefined,
-                showWindowIdentity: !scope.winInfo || multi,
+                showWindowIdentity: !scope.winInfo || multiWindow,
                 isCurrentPosition: isHere,
+                currentPositionLabel: scope.kind === 'group' ? 'current tab group' : 'current window',
                 searchTitles: scope.leaves.map((l) => l.getDisplayText()),
-                detail: scope.removeCount > 0 ? `${scope.removeCount} to close` : 'no duplicates inside',
-                items: [
-                    ...scope.removed.map((l) => ({ kind: 'close' as const, text: leafName(l, spansWindows(scope)), path: this.getLeafFileKey(l) })),
-                    ...scope.kept.map((l) => ({ kind: 'keep' as const, text: leafName(l, model.windows.length > 1), path: this.getLeafFileKey(l) })),
-                ],
             };
         });
+        const scopeIds = (choices: CollectChoice[]) => choices.flatMap((c) => (c.kind === 'scope' ? [c.id] : []));
+        const checkedIds = () => scopeIds(rows.filter((r) => r.checked));
+        // Row lists, workspace marks and the footer all come from
+        // dedupeRowOutcomes, so what the picker says cannot drift from what it marks.
+        const describeScopeRow = (row: ScopeChoice, checked: CollectChoice[]) => {
+            const scope = pickerScopes.find((s) => s.id === row.id);
+            if (!scope) return { detail: '', items: [] };
+            const ids = scopeIds(checked);
+            const outcomes = this.dedupeRowOutcomes(pickerScopes, ids, activeLeaf);
+            const outcome = outcomes.get(scope.id) ?? { removed: [], kept: [], keptBy: new Map() };
+            // The count states what the checked rows close among this scope's own
+            // tabs, so it matches the tab marks even when a wider row lists them.
+            const closing = new Set(this.dedupeRowsOutcome(pickerScopes, ids, ids, activeLeaf).toRemove);
+            const closes = scope.leaves.filter((l) => closing.has(l)).length;
+            // An unchecked row lists only what checking it would add.
+            const added = ids.includes(scope.id) ? 0 : outcome.removed.length;
+            const parts = [
+                closes > 0 ? `${closes} of ${scope.leaves.length} tab${scope.leaves.length === 1 ? '' : 's'} to close` : '',
+                added > 0 ? `${added}${closes > 0 ? ' more' : ''} to close if checked` : '',
+            ].filter(Boolean);
+            const none = ids.length > 0 ? 'nothing to close' : 'no duplicates inside';
+            return {
+                detail: parts.length > 0 ? parts.join(', ') : none,
+                items: scopeItems(scope, this.dedupeRowListings(pickerScopes, ids, outcomes).get(scope.id) ?? []),
+            };
+        };
+        for (const row of rows) Object.assign(row, describeScopeRow(row, rows.filter((r) => r.checked)));
 
         new CollectTabsModal(
             this.app,
@@ -1975,8 +2063,9 @@ export default class NextTabGroupPlugin extends Plugin {
             },
             {
                 scopeRows: rows,
+                describeScopeRow,
                 getSummary: (chosen) => this.dedupeSummary(pickerScopes, chosen.map((c) => ({ id: c.kind === 'scope' ? c.id : '' })), activeLeaf),
-                getTargets: (chosen) => this.dedupeHighlightTargets(pickerScopes, chosen.map((c) => ({ id: c.kind === 'scope' ? c.id : '' })), activeLeaf),
+                getTargets: (chosen) => this.dedupeHighlightTargets(pickerScopes, scopeIds(chosen), checkedIds(), activeLeaf),
                 placeholder: 'Choose windows or groups to deduplicate across',
                 nothingCheckedNotice: 'Nothing checked to deduplicate.',
                 windowRing: this.settings.switchLeftRightNavigation ? (wins) => this.getRingWindows(wins) : undefined,
@@ -1985,35 +2074,164 @@ export default class NextTabGroupPlugin extends Plugin {
                 header: {
                     kind: 'dedupe',
                     title: 'Deduplicate tabs',
-                    hint: 'Duplicates are matched across everything checked. Red outline = closed, green = kept.',
+                    hint: 'Red marks tabs to close; green dots mark the copy kept. Each tab is listed under the narrowest row holding it, and a green dot after a tab to close names where its kept copy is. Muted lines are what checking that row adds; red titles without fill and hollow rings preview them for the keyboard-selected row.',
                     icon: 'copy-minus',
                 },
+                previewOnHover: false,
             },
         ).open();
     }
 
     /**
-     * Elements to mark for the picker's current selection: the headers of the
-     * tabs the selection would close, the one tab kept for each note
-     * (different color), and the tab groups holding the closing tabs. The
-     * plan is the same one the action runs, so the preview cannot drift from
-     * what is actually closed. Checking several windows merges their leaves,
-     * so duplicates across those windows are previewed too.
+     * What every picker row does under the current check state; the single
+     * source for the workspace marks and the footer, and (through
+     * `dedupeRowListings`) for the row lists.
+     *
+     * Checked rows split the merged plan Enter runs, so each tab is listed
+     * once and only under a row that holds it: a closing tab belongs to the
+     * narrowest checked scope holding it, and the kept copy of a note to the
+     * narrowest checked scope holding it that also closes a copy. `keptBy`
+     * names each closing tab's surviving copy, which the row shows as a
+     * pointer when it does not list that copy itself. An unchecked row lists
+     * only what checking it would add to the checked rows.
+     */
+    private dedupeRowOutcomes(
+        scopes: DedupeScope[],
+        checkedIds: string[],
+        activeLeaf: WorkspaceLeaf | null,
+    ): Map<string, DedupeRowOutcome> {
+        const empty = (): DedupeRowOutcome => ({ removed: [], kept: [], keptBy: new Map() });
+        const out = new Map(scopes.map((s) => [s.id, empty()]));
+        const fileOf = (l: WorkspaceLeaf) => this.getLeafFileKey(l);
+        const survivorOf = (plan: { survivors: WorkspaceLeaf[] } | null, leaf: WorkspaceLeaf) =>
+            plan?.survivors.find((s) => fileOf(s) === fileOf(leaf));
+        const checked = scopes.filter((s) => checkedIds.includes(s.id));
+        const base = checked.length > 0 ? this.planDedupe(this.mergeScopeLeaves(checked), activeLeaf) : null;
+        // Stable sort: ties keep row order.
+        const narrowest = [...checked].sort((a, b) => a.leaves.length - b.leaves.length);
+        for (const leaf of base?.toRemove ?? []) {
+            const owner = narrowest.find((s) => s.leaves.includes(leaf));
+            const survivor = survivorOf(base, leaf);
+            if (!owner) continue;
+            out.get(owner.id)?.removed.push(leaf);
+            if (survivor) out.get(owner.id)?.keptBy.set(leaf, survivor);
+        }
+        for (const survivor of base?.survivors ?? []) {
+            const owner = narrowest.find((s) => s.leaves.includes(survivor)
+                && Boolean(out.get(s.id)?.removed.some((l) => fileOf(l) === fileOf(survivor))));
+            if (owner) out.get(owner.id)?.kept.push(survivor);
+        }
+
+        const baseRemoved = new Set(base?.toRemove ?? []);
+        const baseKept = new Set(base?.survivors ?? []);
+        for (const scope of scopes.filter((s) => !checkedIds.includes(s.id))) {
+            const plan = this.planDedupe(this.mergeScopeLeaves(scopes.filter((s) => s === scope || checked.includes(s))), activeLeaf);
+            const row = empty();
+            for (const leaf of plan?.toRemove ?? []) {
+                if (baseRemoved.has(leaf)) continue;
+                row.removed.push(leaf);
+                const survivor = survivorOf(plan, leaf);
+                if (survivor) row.keptBy.set(leaf, survivor);
+            }
+            const keptBy = new Set(row.keptBy.values());
+            row.kept = [...keptBy].filter((l) => scope.leaves.includes(l) && !baseKept.has(l));
+            out.set(scope.id, row);
+        }
+        return out;
+    }
+
+    /** Union of the chosen rows' outcomes; for the checked rows this is exactly the merged plan Enter runs. */
+    private dedupeRowsOutcome(
+        scopes: DedupeScope[],
+        chosenIds: string[],
+        checkedIds: string[],
+        activeLeaf: WorkspaceLeaf | null,
+    ): { toRemove: WorkspaceLeaf[]; survivors: WorkspaceLeaf[] } {
+        const outcomes = this.dedupeRowOutcomes(scopes, checkedIds, activeLeaf);
+        const toRemove = new Set<WorkspaceLeaf>();
+        const survivors = new Set<WorkspaceLeaf>();
+        for (const scope of scopes.filter((s) => chosenIds.includes(s.id))) {
+            outcomes.get(scope.id)?.removed.forEach((l) => toRemove.add(l));
+            outcomes.get(scope.id)?.keptBy.forEach((l) => survivors.add(l));
+        }
+        return { toRemove: [...toRemove], survivors: [...survivors] };
+    }
+
+    /**
+     * The lines each picker row shows, derived from `dedupeRowOutcomes` so they
+     * always name exactly the marked tabs. Every tab the checked rows close is
+     * listed once, under the narrowest row holding it, checked or not, so a
+     * window row shows its own closing tabs and "Across all windows" only those
+     * no narrower row holds. A kept copy goes beside its closes in the
+     * narrowest row holding both; otherwise each close points to it. An
+     * unchecked row then adds, as pending lines, what checking it would add.
+     */
+    private dedupeRowListings(
+        scopes: DedupeScope[],
+        checkedIds: string[],
+        outcomes: Map<string, DedupeRowOutcome>,
+    ): Map<string, DedupeListItem[]> {
+        const fileOf = (l: WorkspaceLeaf) => this.getLeafFileKey(l);
+        const lists = new Map(scopes.map((s) => [s.id, [] as DedupeListItem[]]));
+        // Stable sort: ties keep row order.
+        const narrowest = [...scopes].sort((a, b) => a.leaves.length - b.leaves.length);
+        const checked = scopes.filter((s) => checkedIds.includes(s.id));
+        const keptBy = new Map(checked.flatMap((s) => [...(outcomes.get(s.id)?.keptBy ?? [])]));
+        for (const scope of checked) {
+            for (const leaf of outcomes.get(scope.id)?.removed ?? []) {
+                const owner = narrowest.find((s) => s.leaves.includes(leaf)) ?? scope;
+                lists.get(owner.id)?.push({ kind: 'close', leaf, keptBy: keptBy.get(leaf), pending: false });
+            }
+        }
+        for (const survivor of new Set(keptBy.values())) {
+            const owner = narrowest.find((s) => s.leaves.includes(survivor)
+                && Boolean(lists.get(s.id)?.some((it) => it.kind === 'close' && fileOf(it.leaf) === fileOf(survivor))));
+            if (owner) lists.get(owner.id)?.push({ kind: 'keep', leaf: survivor, pending: false });
+        }
+        for (const scope of scopes.filter((s) => !checkedIds.includes(s.id))) {
+            const empty: DedupeRowOutcome = { removed: [], kept: [], keptBy: new Map() };
+            const { removed, kept, keptBy: pendingKeptBy } = outcomes.get(scope.id) ?? empty;
+            // Checking the row can pick another survivor: the copy kept now is then
+            // listed only as a pending close, and the closes point to it instead.
+            const list = (lists.get(scope.id) ?? []).filter((it) => !(it.kind === 'keep' && removed.includes(it.leaf)));
+            list.push(
+                ...removed.map((leaf) => ({ kind: 'close' as const, leaf, keptBy: pendingKeptBy.get(leaf), pending: true })),
+                ...kept.map((leaf) => ({ kind: 'keep' as const, leaf, pending: true })),
+            );
+            lists.set(scope.id, list);
+        }
+        // A row reads the same whatever else is checked: lines that happen now,
+        // then pending ones, each in spatial order (left to right in a tab group).
+        const layout = this.spatialLeafOrder(this.buildNavigationModel(null));
+        const pos = (l: WorkspaceLeaf) => layout.get(l) ?? Infinity;
+        for (const list of lists.values()) {
+            list.sort((a, b) => Number(a.pending) - Number(b.pending) || pos(a.leaf) - pos(b.leaf));
+        }
+        return lists;
+    }
+
+    /**
+     * Elements to mark for the chosen rows: the headers of the tabs they close,
+     * the one tab kept for each note (different color), and the tab groups
+     * holding the closing tabs. Checked rows give the solid marks; an unchecked
+     * keyboard-selected row gives the lighter preview of what it would add.
      */
     private dedupeHighlightTargets(
         scopes: DedupeScope[],
-        chosen: Array<{ id: string }>,
+        chosenIds: string[],
+        checkedIds: string[],
         activeLeaf: WorkspaceLeaf | null,
     ): HighlightTarget[] {
-        const ids = new Set(chosen.map((c) => c.id));
-        return this.dedupePlanTargets(this.planDedupe(this.mergeScopeLeaves(scopes.filter((s) => ids.has(s.id))), activeLeaf));
+        return this.dedupePlanTargets(this.dedupeRowsOutcome(scopes, chosenIds, checkedIds, activeLeaf));
     }
 
     /**
      * Workspace marks for one dedupe plan, shared by the picker preview and the
      * confirmation dialog so both show exactly what the action will do.
      */
-    private dedupePlanTargets(plan: { toRemove: WorkspaceLeaf[]; survivors: WorkspaceLeaf[] } | null): HighlightTarget[] {
+    private dedupePlanTargets(
+        plan: { toRemove: WorkspaceLeaf[]; survivors: WorkspaceLeaf[] } | null,
+    ): HighlightTarget[] {
         const targets: HighlightTarget[] = [];
         for (const leaf of plan?.toRemove ?? []) {
             if (this.settings.highlightDedupeTabs) {
@@ -2039,12 +2257,11 @@ export default class NextTabGroupPlugin extends Plugin {
         chosen: Array<{ id: string }>,
         activeLeaf: WorkspaceLeaf | null,
     ): string {
-        const ids = new Set(chosen.map((c) => c.id));
-        const picked = scopes.filter((s) => ids.has(s.id));
-        if (picked.length === 0) return 'Nothing checked.';
-        const plan = this.planDedupe(this.mergeScopeLeaves(picked), activeLeaf);
-        if (!plan) return 'Nothing to close.';
-        return `Enter closes ${this.describeClosures(plan.toRemove, this.buildNavigationModel(activeLeaf))}`;
+        const ids = chosen.map((c) => c.id);
+        if (!scopes.some((s) => ids.includes(s.id))) return 'Nothing checked.';
+        const { toRemove } = this.dedupeRowsOutcome(scopes, ids, ids, activeLeaf);
+        if (toRemove.length === 0) return 'Nothing to close.';
+        return `Enter closes ${this.describeClosures(toRemove, this.buildNavigationModel(activeLeaf))}`;
     }
 
     /**
@@ -2803,7 +3020,7 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                     },
                     {
                         name: 'Highlight the tabs Deduplicate tabs will close',
-                        desc: 'While the "Deduplicate tabs" picker is open, outline the duplicate tabs that the selected option(s) will close.',
+                        desc: 'While the "Deduplicate tabs" picker is open, mark duplicate tab headers in red.',
                         control: {
                             type: 'toggle',
                             key: 'highlightDedupeTabs',
@@ -2811,7 +3028,7 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                     },
                     {
                         name: 'Highlight the tab Deduplicate tabs will keep',
-                        desc: 'While the "Deduplicate tabs" picker is open, outline the one tab that is kept for each duplicated note, in a different color from the tabs that will be closed.',
+                        desc: 'While the "Deduplicate tabs" picker is open, mark the surviving tab for each duplicated note in green.',
                         control: {
                             type: 'toggle',
                             key: 'highlightDedupeSurvivors',

@@ -417,22 +417,70 @@ describe('deduplication commands', () => {
             expect(x2.detached).toBe(false);
         });
 
-        it('outlines the tabs and groups the selection will close, and clears them on close', async () => {
+        it.each([false, true])('marks the active group independently of the checked scope (duplicates inside: %s)', async (duplicatesInside) => {
+            const current = new MockWorkspaceParent(rootContainer);
+            const right = new MockWorkspaceParent(rootContainer);
+            const below = new MockWorkspaceParent(rootContainer);
+            const active = leaf('a', 'Note-A.md', current, rootContainer);
+            const keepB = leaf('b', 'Note-B.md', current, rootContainer);
+            const rightDup = leaf('c', 'Note-A.md', right, rootContainer);
+            const belowDup = leaf('d', 'Note-B.md', below, rootContainer);
+            const groupDup = leaf('e', 'Note-A.md', current, rootContainer);
+            const leaves = [active, keepB, rightDup, belowDup, ...(duplicatesInside ? [groupDup] : [])];
+            setup(leaves, active);
+            plugin.settings.confirmDedupeAllGroups = true;
+
+            await plugin.runDedupeTabs();
+            const modal = modals[0];
+            const rows = modal.getSuggestions('').filter((r) => r.kind === 'scope');
+            expect(rows.filter((r) => r.checked).map((r) => r.id)).toEqual([duplicatesInside ? 'group' : 'window']);
+
+            const renderDots = () => rows.flatMap((row) => {
+                const el = document.createElement('div');
+                modal.renderSuggestion(row, el);
+                return Array.from(el.querySelectorAll('.ntg-badge-current'), (dot) => ({
+                    id: row.id,
+                    title: dot.getAttribute('title'),
+                    label: dot.getAttribute('aria-label'),
+                }));
+            });
+            expect(renderDots()).toEqual([{
+                id: 'group',
+                title: 'current tab group',
+                label: 'current tab group',
+            }]);
+            modal.checkAll();
+            expect(renderDots().map((dot) => dot.id)).toEqual(['group']);
+            modal.executeCollection();
+            await new Promise((resolve) => setTimeout(resolve, 0));
+
+            expect(active.detached).toBe(false);
+            expect(keepB.detached).toBe(false);
+            expect(rightDup.detached).toBe(true);
+            expect(belowDup.detached).toBe(true);
+            if (duplicatesInside) expect(groupDup.detached).toBe(true);
+        });
+
+        it('links each dedupe list entry to its exact tab and preserves the checked preview', async () => {
             const g1 = new MockWorkspaceParent(rootContainer);
             const g2 = new MockWorkspaceParent(rootContainer);
             const keep = leaf('a', 'Note-A.md', g1, rootContainer);
             const groupDup = leaf('b', 'Note-A.md', g1, rootContainer);
             const x1 = leaf('c', 'Note-X.md', g1, rootContainer);
             const x2 = leaf('d', 'Note-X.md', g2, rootContainer);
-            const headers = [keep, groupDup, x1, x2].map((l) => {
+            const [g1El, g2El] = [g1, g2].map((group) => {
                 const el = document.createElement('div');
+                el.className = 'workspace-tabs';
+                (group as unknown as { containerEl: HTMLElement }).containerEl = el;
                 document.body.appendChild(el);
+                return el;
+            });
+            const headers = [keep, groupDup, x1, x2].map((l, i) => {
+                const el = document.createElement('div');
+                (i === 3 ? g2El : g1El).appendChild(el);
                 (l as unknown as { tabHeaderEl: HTMLElement }).tabHeaderEl = el;
                 return el;
             });
-            const g1El = document.createElement('div');
-            (g1 as unknown as { containerEl: HTMLElement }).containerEl = g1El;
-            document.body.appendChild(g1El);
             setup([keep, groupDup, x1, x2], keep);
 
             await plugin.runDedupeTabs();
@@ -442,10 +490,60 @@ describe('deduplication commands', () => {
             // Default selection: this tab group only -> just groupDup.
             expect(headers[1].classList.contains('ntg-dedupe-close')).toBe(true);
             expect(headers[0].classList.contains('ntg-dedupe-close')).toBe(false);
+            expect(headers[0].classList.contains('ntg-dedupe-keep')).toBe(true);
             expect(g1El.classList.contains('ntg-dedupe-close-group')).toBe(true);
 
+            const [groupRow, windowRow] = modal.getSuggestions('');
+            const rowEl = document.createElement('div');
+            const alternativeEl = document.createElement('div');
+            document.body.appendChild(rowEl);
+            document.body.appendChild(alternativeEl);
+            modal.renderSuggestion(groupRow, rowEl);
+            modal.renderSuggestion(windowRow, alternativeEl);
+            const closingEntry = rowEl.querySelector('.ntg-scope-item-close')!;
+            const keepingEntry = rowEl.querySelector('.ntg-scope-item-keep')!;
+            expect(closingEntry.textContent).toMatch(/^Close\s+Note-A/);
+            expect(keepingEntry.textContent).toMatch(/^Keep\s+Note-A/);
+            // Checkbox/badge anchor to the heading; only the title can be ellipsized.
+            expect(rowEl.classList.contains('ntg-grid-row-top')).toBe(true);
+            expect(rowEl.querySelector('.ntg-scope-heading .ntg-desc-primary')).not.toBeNull();
+            const suffixEl = document.createElement('div');
+            const synthetic = {
+                ...groupRow,
+                items: [{ kind: 'close', text: 'Long title', suffix: '(window 2)', path: null, leaf: groupDup }],
+            } as typeof groupRow;
+            // A plain modal renders a row's own items (no live outcome callback).
+            new CollectTabsModal(app as never, null, [], () => {}, { scopeRows: [synthetic] }).renderSuggestion(synthetic, suffixEl);
+            const suffixEntry = suffixEl.querySelector<HTMLElement>('.ntg-scope-item-close')!;
+            expect(suffixEntry.querySelector('.ntg-scope-item-title')?.textContent).toBe('Long title');
+            expect(suffixEntry.querySelector('.ntg-scope-item-suffix')?.textContent).toBe('(window 2)');
+            expect(suffixEntry.title).toBe('Long title (window 2)');
+            alternativeEl.dispatchEvent(new MouseEvent('mouseenter'));
+            expect(headers[3].classList.contains('ntg-dedupe-close-preview')).toBe(false);
+            expect(modal.getHighlightedItem()).toBe(groupRow);
+            expect(modal.getCheckedRows()).toEqual([groupRow]);
+
+            modal.setHighlightedIndex(1);
+            expect(headers[3].classList.contains('ntg-dedupe-close-preview')).toBe(true);
+            expect(g2El.classList.contains('ntg-dedupe-close-group-preview')).toBe(true);
+            expect(g2El.classList.contains('ntg-dedupe-close-group')).toBe(false);
+            expect(headers[2].classList.contains('ntg-dedupe-keep-preview')).toBe(true);
+            expect(headers[0].classList.contains('ntg-dedupe-keep-preview')).toBe(false);
+            expect(windowRow.checked).toBe(false);
+
+            modal.updateSuggestions();
             modal.checkAll();
             expect(headers.filter((h) => h.classList.contains('ntg-dedupe-close'))).toHaveLength(2);
+            expect(g2El.classList.contains('ntg-dedupe-close-group-preview')).toBe(false);
+            // Marks and lists share one outcome: the tabs marked for closing and
+            // keeping are exactly the ones the checked rows list.
+            const listed = (kind: string) => [...modal.resultContainerEl.querySelectorAll(`.ntg-scope-item-${kind}`)]
+                .map((e) => (e as HTMLElement).title).sort();
+            const marked = (cls: string) => [keep, groupDup, x1, x2]
+                .filter((l, i) => headers[i].classList.contains(cls))
+                .map((l) => l.getDisplayText());
+            expect(new Set(listed('close'))).toEqual(new Set(marked('ntg-dedupe-close')));
+            expect(new Set(listed('keep'))).toEqual(new Set(marked('ntg-dedupe-keep')));
 
             plugin.settings.highlightDedupeTabs = false;
             modal.syncTargetHighlight();
@@ -454,6 +552,8 @@ describe('deduplication commands', () => {
             modal.clearSelection();
             modal.onClose();
             expect(g1El.classList.contains('ntg-dedupe-close-group')).toBe(false);
+            rowEl.remove();
+            alternativeEl.remove();
         });
         it('lists every window as a row, lists closing tabs under rows, and previews cross-window duplicates when windows are checked', async () => {
             const g1 = new MockWorkspaceParent(rootContainer);
@@ -486,23 +586,289 @@ describe('deduplication commands', () => {
                 expect(identity).toMatch(/^\d+$/);
             }
             expect(currentWindowEl.querySelector('.ntg-window-badge')?.classList.contains('ntg-badge-current')).toBe(true);
+            expect(currentWindowEl.querySelector('.ntg-badge-current')?.getAttribute('title')).toContain('current window');
+            expect(rows.filter((r) => r.isCurrentPosition).map((r) => r.id)).toEqual(['window']);
             const other = rows.find((r) => r.id.startsWith('window:'))!;
-            expect(other.detail).toBe('no duplicates inside');
-            // one closing tab + one kept tab per row; all windows closes 2 and keeps 2.
+            // Unchecked rows list only what checking them would add to the checked window.
+            expect(other.detail).toBe('1 to close if checked');
+            // one closing tab + one kept tab per row; "all" adds only the cross-window copy.
             expect(byId('window').items!.filter((i) => i.kind === 'close')).toHaveLength(1);
             expect(byId('window').items!.filter((i) => i.kind === 'keep')).toHaveLength(1);
-            expect(byId('all').items!.filter((i) => i.kind === 'close')).toHaveLength(2);
+            expect(byId('all').items!.filter((i) => i.kind === 'close')).toHaveLength(1);
 
             // Checking both windows (not "all") still dedupes across them.
+            modals[0].updateSuggestions();
             modals[0].clearSelection();
             for (const r of rows) {
                 if (r.id === 'window' || r.id.startsWith('window:')) modals[0].toggleRow(r);
             }
+            // The checked rows split the merged action: the cross-window copy is
+            // listed under the other window with a pointer to its kept copy in
+            // the current window, which is not repeated here.
+            const otherEl = modals[0].resultContainerEl.querySelectorAll('.suggestion-item')[rows.indexOf(other)];
+            expect(otherEl.querySelector('.ntg-desc-count')?.textContent).toBe('1 of 1 tab to close');
+            expect([...otherEl.querySelectorAll('.ntg-scope-item-close .ntg-scope-item-title')].map((e) => e.textContent))
+                .toEqual([crossDup.getDisplayText()]);
+            expect(otherEl.querySelectorAll('.ntg-scope-item-keep')).toHaveLength(0);
+            expect(otherEl.querySelector('.ntg-scope-item-close .ntg-scope-item-kept')?.textContent).toBe(identity);
+            expect(otherEl.classList.contains('ntg-grid-row-top')).toBe(true);
+            // Unchecking it returns the row to what checking it would add.
+            modals[0].toggleRow(other);
+            expect(otherEl.querySelector('.ntg-desc-count')?.textContent).toBe('1 to close if checked');
+            expect([...otherEl.querySelectorAll('.ntg-scope-item-close .ntg-scope-item-title')].map((e) => e.textContent))
+                .toEqual([crossDup.getDisplayText()]);
+            modals[0].toggleRow(other);
             modals[0].executeCollection();
             await new Promise((r) => setTimeout(r, 0));
             expect(crossDup.detached).toBe(true);
             expect(active.detached).toBe(false);
             expect([b1.detached, b2.detached].filter(Boolean)).toHaveLength(1);
+        });
+        it('lists, marks and closes the same tabs, each once, for every check state across windows', async () => {
+            // The reported layout: three groups in the main window, one in a pop-out.
+            const here = new MockWorkspaceParent(rootContainer);
+            const right = new MockWorkspaceParent(rootContainer);
+            const below = new MockWorkspaceParent(rootContainer);
+            const popout = new MockWorkspaceParent(windowContainer);
+            const groups = [here, right, below, popout];
+            const astraHere = leaf('a1', 'Astraveo.md', here, rootContainer);
+            const copHere1 = leaf('c1', 'GitHub Copilot.md', here, rootContainer);
+            const copHere2 = leaf('c2', 'GitHub Copilot.md', here, rootContainer);
+            const spaceRight = leaf('s1', 'spacekeys.md', right, rootContainer);
+            const aiBelow = leaf('i1', 'AI advice.md', below, rootContainer);
+            // A cross-group copy makes "this window" differ from "this tab group".
+            const spaceBelow = leaf('s3', 'spacekeys.md', below, rootContainer);
+            const astraPop = leaf('a2', 'Astraveo.md', popout, windowContainer);
+            const copPop = leaf('c3', 'GitHub Copilot.md', popout, windowContainer);
+            const spacePop = leaf('s2', 'spacekeys.md', popout, windowContainer);
+            const aiPop = leaf('i2', 'AI advice.md', popout, windowContainer);
+            const main = [astraHere, copHere1, copHere2, spaceRight, aiBelow, spaceBelow];
+            const all = [...main, astraPop, copPop, spacePop, aiPop];
+            const groupEl = new Map(groups.map((g) => {
+                const el = document.createElement('div');
+                el.className = 'workspace-tabs';
+                (g as unknown as { containerEl: HTMLElement }).containerEl = el;
+                document.body.appendChild(el);
+                return [g, el] as const;
+            }));
+            const header = new Map(all.map((l) => {
+                const el = document.createElement('div');
+                groupEl.get(l.parent as unknown as MockWorkspaceParent)!.appendChild(el);
+                (l as unknown as { tabHeaderEl: HTMLElement }).tabHeaderEl = el;
+                return [l, el] as const;
+            }));
+            const marked = (cls: string) => new Set(all.filter((l) => header.get(l)!.classList.contains(cls)));
+            const rimmed = (cls: string) => new Set(groups.filter((g) => groupEl.get(g)!.classList.contains(cls)));
+            const parentsOf = (leaves: Iterable<MockWorkspaceLeaf>) => new Set([...leaves].map((l) => l.parent as unknown as MockWorkspaceParent));
+            setup(all, copHere2, main);
+            const stripOrder = plugin.spatialLeafOrder((plugin as unknown as {
+                buildNavigationModel: (a: null) => Parameters<typeof plugin.spatialLeafOrder>[0];
+            }).buildNavigationModel(null));
+            const popPositions = [astraPop, copPop, spacePop, aiPop].map((l) => stripOrder.get(asLeaf(l))!);
+            expect(popPositions).toEqual([...popPositions].sort((a, b) => a - b));
+
+            // Probe the rows once to learn how many there are.
+            await plugin.runDedupeTabs();
+            const rowCount = modals[0].getSuggestions('').length;
+            expect(modals[0].getSuggestions('').map((r) => (r.kind === 'scope' ? r.id.split(':')[0] : r.kind)))
+                .toEqual(['group', 'all', 'window', 'window']);
+            modals[0].onClose();
+
+            let statesWithCloses = 0;
+            let previewsChecked = 0;
+            let executions = 0;
+            for (let mask = 0; mask < 1 << rowCount; mask++) {
+                modals.length = 0;
+                await plugin.runDedupeTabs();
+                const modal = modals[0];
+                const rows = modal.getSuggestions('').filter((r) => r.kind === 'scope');
+                modal.updateSuggestions();
+                modal.clearSelection();
+                rows.forEach((r, i) => { if (mask & (1 << i)) modal.toggleRow(r); });
+                const state = rows.map((r) => `${r.id}:${r.checked ? 'on' : 'off'}`).join(' ');
+                const describe = (modal as unknown as {
+                    describeScopeRow: (row: typeof rows[number], checked: unknown[]) => { items: ScopeItemLike[] };
+                }).describeScopeRow;
+                type ScopeItemLike = {
+                    kind: 'close' | 'keep'; text: string; suffix?: string; leaf: MockWorkspaceLeaf;
+                    keptBy?: MockWorkspaceLeaf; keptIn?: string; keptInTitle?: string; pending?: boolean;
+                };
+                const itemsOf = (r: typeof rows[number]) => describe(r, modal.getCheckedRows()).items;
+                const rowEls = modal.resultContainerEl.querySelectorAll('.suggestion-item');
+                const fileOf = (l: MockWorkspaceLeaf) => l.view?.file?.path;
+                // Which tabs a row's scope covers.
+                const inScope = (r: typeof rows[number], l: MockWorkspaceLeaf) => r.id === 'all'
+                    || (r.id === 'group' ? l.parent === (here as unknown)
+                        : plugin.getWindowForLeaf(asLeaf(l)) === r.winInfo?.window);
+
+                // Rows from narrowest to widest; ties keep row order.
+                const narrowest = [...rows].sort((a, b) => all.filter((l) => inScope(a, l)).length - all.filter((l) => inScope(b, l)).length);
+                const checkedCloses: MockWorkspaceLeaf[] = [];
+                const checkedKeeps: MockWorkspaceLeaf[] = [];
+                const checkedPointers: MockWorkspaceLeaf[] = [];
+                const committedRow = new Map<MockWorkspaceLeaf, string>();
+                rows.forEach((r, i) => {
+                    const items = itemsOf(r);
+                    // What the user reads is exactly the row's items, in order.
+                    const lineEls = [...rowEls[i].querySelectorAll<HTMLElement>('.ntg-scope-item-close, .ntg-scope-item-keep')];
+                    const shown = lineEls.map((e) => [
+                        e.classList.contains('ntg-scope-item-close') ? 'close' : 'keep',
+                        e.classList.contains('ntg-scope-item-pending') ? 'pending' : 'now',
+                        e.title,
+                        e.querySelector('.ntg-scope-item-kept')?.textContent ?? '',
+                    ].join(' '));
+                    expect(shown, state).toEqual(items.slice(0, 6).map((it) => {
+                        const name = it.suffix ? `${it.text} ${it.suffix}` : it.text;
+                        const title = (it.keptInTitle ? `${name} · kept copy in ${it.keptInTitle}` : name)
+                            + (it.pending ? ' · if this row is checked' : '');
+                        return [it.kind, it.pending ? 'pending' : 'now', title, it.keptIn ?? ''].join(' ');
+                    }));
+                    // Only an unchecked row has lines that wait on its checkbox; they follow the lines that happen now.
+                    if (r.checked) expect(items.filter((it) => it.pending), state).toEqual([]);
+                    // Order never depends on other rows: now, then pending; each in spatial order.
+                    const spatial = plugin.spatialLeafOrder((plugin as unknown as {
+                        buildNavigationModel: (a: null) => Parameters<typeof plugin.spatialLeafOrder>[0];
+                    }).buildNavigationModel(null));
+                    const rank = (it: ScopeItemLike) => [Number(Boolean(it.pending)), spatial.get(asLeaf(it.leaf)) ?? Infinity];
+                    const ranks = items.map(rank);
+                    const byRank = [...ranks].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+                    expect(ranks, state).toEqual(byRank);
+                    // No row repeats a tab, and no two lines in a row read the same.
+                    expect(new Set(items.map((it) => it.leaf)).size, state).toBe(items.length);
+                    expect(new Set(shown).size, state).toBe(shown.length);
+                    // A kept copy is only listed beside a close of the same note that happens at the same time.
+                    for (const keep of items.filter((it) => it.kind === 'keep')) {
+                        expect(items.some((it) => it.kind === 'close' && Boolean(it.pending) === Boolean(keep.pending)
+                            && fileOf(it.leaf) === fileOf(keep.leaf)), state).toBe(true);
+                    }
+                    // Every close shows its kept copy exactly once: listed in the row, or pointed to.
+                    for (const close of items.filter((it) => it.kind === 'close')) {
+                        const listed = items.some((it) => it.kind === 'keep' && fileOf(it.leaf) === fileOf(close.leaf)
+                            && (close.pending || !it.pending));
+                        expect(`${listed}/${Boolean(close.keptBy)}/${Boolean(close.keptIn)}`, `${state} ${r.id} ${close.text}`)
+                            .toMatch(/^(true\/false\/false|false\/true\/true)$/);
+                        if (close.keptBy) {
+                            expect(fileOf(close.keptBy), state).toBe(fileOf(close.leaf));
+                            expect(close.keptBy, state).not.toBe(close.leaf);
+                        }
+                    }
+                    for (const it of items.filter((x) => !x.pending)) {
+                        // A line that happens now is listed once across all rows, under a row that holds it.
+                        expect(committedRow.get(it.leaf), `${state} ${r.id} repeats ${it.text}`).toBeUndefined();
+                        committedRow.set(it.leaf, r.id);
+                        expect(inScope(r, it.leaf), `${state} ${r.id} holds ${it.text}`).toBe(true);
+                        if (it.kind === 'close') {
+                            // A closing tab is listed under the narrowest row holding it, checked or not.
+                            expect(r.id, `${state} ${it.text} narrowest`).toBe(narrowest.find((x) => inScope(x, it.leaf))!.id);
+                            checkedCloses.push(it.leaf);
+                        } else checkedKeeps.push(it.leaf);
+                        if (it.keptBy) checkedPointers.push(it.keptBy);
+                    }
+                });
+                if (checkedCloses.length > 0) statesWithCloses++;
+                expect(checkedCloses.filter((l) => checkedKeeps.includes(l)), state).toEqual([]);
+                // A line that waits on a checkbox never repeats one that happens now,
+                // except to close a tab kept now (checking would change the survivor).
+                // Unchecked rows are alternatives, so their pending lines may overlap.
+                rows.forEach((r) => {
+                    for (const it of itemsOf(r).filter((x) => x.pending)) {
+                        expect(checkedCloses.includes(it.leaf), `${state} ${r.id} re-closes ${it.text}`).toBe(false);
+                        if (it.kind === 'keep') expect(checkedKeeps.includes(it.leaf), `${state} ${r.id} re-keeps ${it.text}`).toBe(false);
+                    }
+                });
+                // Every window's tabs and groups carry exactly the listed marks:
+                // listed keeps plus the copies the closes point to.
+                const keepMarks = new Set([...checkedKeeps, ...checkedPointers]);
+                expect(checkedCloses.filter((l) => keepMarks.has(l)), state).toEqual([]);
+                expect(marked('ntg-dedupe-close'), state).toEqual(new Set(checkedCloses));
+                expect(marked('ntg-dedupe-keep'), state).toEqual(keepMarks);
+                expect(rimmed('ntg-dedupe-close-group'), state).toEqual(parentsOf(checkedCloses));
+                // Every row's count states how many of its own tabs carry the close
+                // mark, and how many more its pending lines would close.
+                rows.forEach((r, i) => {
+                    const own = all.filter((l) => inScope(r, l));
+                    const closing = own.filter((l) => checkedCloses.includes(l)).length;
+                    const count = rowEls[i].querySelector('.ntg-desc-count')?.textContent ?? '';
+                    const stated = /^(\d+) of (\d+) tabs? to close/.exec(count);
+                    if (closing > 0) expect([stated?.[1], stated?.[2]], `${state} ${r.id} count "${count}"`).toEqual([`${closing}`, `${own.length}`]);
+                    else expect(stated, `${state} ${r.id} count "${count}"`).toBeNull();
+                    const added = itemsOf(r).filter((it) => it.pending && it.kind === 'close').length;
+                    expect(/(\d+)(?: more)? to close if checked/.exec(count)?.[1] ?? '0', `${state} ${r.id} count "${count}"`).toBe(`${added}`);
+                });
+
+                // The keyboard-selected unchecked row previews exactly its pending
+                // lines, except tabs and groups that already carry a solid mark.
+                rows.forEach((r, i) => {
+                    if (r.checked) return;
+                    const pending = itemsOf(r).filter((it) => it.pending);
+                    modal.setHighlightedIndex(i);
+                    previewsChecked++;
+                    const solid = new Set([...checkedCloses, ...keepMarks]);
+                    const pendingCloses = pending.filter((it) => it.kind === 'close').map((it) => it.leaf);
+                    const keepsShown = [
+                        ...pending.filter((it) => it.kind === 'keep').map((it) => it.leaf),
+                        ...pending.flatMap((it) => (it.keptBy ? [it.keptBy] : [])),
+                    ];
+                    const fresh = (leaves: MockWorkspaceLeaf[]) => new Set(leaves.filter((l) => !solid.has(l)));
+                    expect(marked('ntg-dedupe-close-preview'), `${state} preview ${r.id}`).toEqual(fresh(pendingCloses));
+                    expect(marked('ntg-dedupe-keep-preview'), `${state} preview ${r.id}`).toEqual(fresh(keepsShown));
+                    const solidRims = parentsOf(checkedCloses);
+                    const previewRims = [...parentsOf(pendingCloses)].filter((g) => !solidRims.has(g));
+                    expect(rimmed('ntg-dedupe-close-group-preview'), `${state} preview ${r.id}`).toEqual(new Set(previewRims));
+                    // Checking the row closes exactly its pending lines, on top of what was already closing.
+                    modal.toggleRow(r);
+                    expect(marked('ntg-dedupe-close'), `${state} check ${r.id}`).toEqual(new Set([...checkedCloses, ...pendingCloses]));
+                    for (const l of keepsShown) {
+                        expect(header.get(l)!.classList.contains('ntg-dedupe-keep'), `${state} check ${r.id} keeps ${l.view?.file?.path}`).toBe(true);
+                    }
+                    modal.toggleRow(r);
+                    expect(marked('ntg-dedupe-close'), `${state} uncheck ${r.id}`).toEqual(new Set(checkedCloses));
+                });
+
+                // Enter closes exactly the listed tabs.
+                const run = vi.spyOn(plugin as unknown as { runDedupe: (...a: unknown[]) => Promise<void> }, 'runDedupe')
+                    .mockResolvedValue(undefined);
+                modal.executeCollection();
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                if (checkedCloses.length > 0) {
+                    executions++;
+                    const leaves = run.mock.calls[0]?.[0] as WorkspaceLeaf[] | undefined;
+                    const plan = leaves ? (plugin as unknown as {
+                        planDedupe: (l: WorkspaceLeaf[], a: WorkspaceLeaf) => { toRemove: WorkspaceLeaf[] } | null;
+                    }).planDedupe(leaves, asLeaf(copHere2)) : null;
+                    expect(new Set(plan?.toRemove ?? []), state).toEqual(new Set(checkedCloses));
+                }
+                run.mockRestore();
+                modal.onClose();
+            }
+
+            expect(rowCount).toBe(4);
+            expect(statesWithCloses).toBeGreaterThan(1 << (rowCount - 1));
+            expect(previewsChecked).toBeGreaterThan(0);
+            expect(executions).toBe(statesWithCloses);
+
+            // The reported case: with this group and the pop-out checked, the
+            // pop-out row lists only its own tabs; each close points to the
+            // main-window copy that is kept, which carries the keep mark.
+            modals.length = 0;
+            await plugin.runDedupeTabs();
+            const modal = modals[0];
+            const rows = modal.getSuggestions('').filter((r) => r.kind === 'scope');
+            modal.updateSuggestions();
+            modal.clearSelection();
+            for (const r of rows) if (r.id === 'group' || r.id.startsWith('window:')) modal.toggleRow(r);
+            const popRow = modal.resultContainerEl.querySelectorAll('.suggestion-item')[rows.findIndex((r) => r.id.startsWith('window:'))];
+            expect(popRow.querySelectorAll('.ntg-scope-item-keep').length).toBe(0);
+            const pointers = [...popRow.querySelectorAll<HTMLElement>('.ntg-scope-item-close')]
+                .map((e) => [e.querySelector('.ntg-scope-item-title')?.textContent, e.querySelector('.ntg-scope-item-kept')?.textContent]);
+            const mainId = pointers[0]?.[1];
+            expect(mainId).toBeTruthy();
+            expect(pointers).toEqual([['Astraveo.md', mainId], ['GitHub Copilot.md', mainId]]);
+            expect(header.get(astraHere)!.classList.contains('ntg-dedupe-keep')).toBe(true);
+            expect(header.get(copHere2)!.classList.contains('ntg-dedupe-keep')).toBe(true);
+            expect(header.get(copHere1)!.classList.contains('ntg-dedupe-close')).toBe(true);
+            modal.onClose();
+            for (const el of groupEl.values()) el.remove();
         });
         it('shows the previewing picker, not a plain confirmation, when only one action exists but confirmation is on', async () => {
             const g1 = new MockWorkspaceParent(rootContainer);
@@ -518,7 +884,11 @@ describe('deduplication commands', () => {
             await plugin.runDedupeTabs();
             expect(modals).toHaveLength(1);
             const rows = modals[0].getSuggestions('').filter((r) => r.kind === 'scope');
-            expect(rows.find((r) => r.id === 'all')!.items!.filter((i) => i.kind === 'close')).toHaveLength(1);
+            // The close is listed under the narrowest row holding it, the pop-out's
+            // own row, while "Across all windows" keeps only the count.
+            const closes = rows.flatMap((r) => (r.items ?? []).filter((i) => i.kind === 'close' && !i.pending).map((i) => [r.id.split(':')[0], i.leaf]));
+            expect(closes).toEqual([['window', crossDup]]);
+            expect(rows.find((r) => r.id === 'all')!.detail).toMatch(/^1 of 4 tabs to close/);
         });
         it('Left/Right walk the window rows in space, and group/all rows enter at the current window', async () => {
             const g1 = new MockWorkspaceParent(rootContainer);

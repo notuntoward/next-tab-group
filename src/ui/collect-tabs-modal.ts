@@ -27,12 +27,16 @@ export interface ScopeChoice {
     badge: string;
     /** Short trailing detail shown after the label (e.g. "2 to close"). */
     detail?: string;
-    /** Whether this row represents the window where the command opened. */
+    /** Whether this row represents the group or window where the command opened. */
     isCurrentPosition?: boolean;
+    currentPositionLabel?: string;
     /** Whether to show this row's window identity (hidden for single-window scopes). */
     showWindowIdentity?: boolean;
-    /** Indented sub-lines listed under the row (e.g. tabs that will be closed). */
-    items?: Array<{ kind: 'close' | 'keep'; text: string; path?: string | null }>;
+    /**
+     * Sub-lines listed under the row (e.g. tabs that will be closed). `suffix`
+     * (e.g. "(window 2)") stays visible when `text` is truncated.
+     */
+    items?: ScopeItem[];
     /** Titles of the tabs this row's scope covers; what typing in the filter searches. */
     searchTitles?: string[];
     /** The window this row stands for, if any (enables Left/Right and window hover). */
@@ -53,7 +57,9 @@ export interface CollectModalOptions {
     commandName?: string;
     header?: PickerHeader;
     /** Workspace elements to mark for the currently chosen + checked rows. */
-    getTargets?: (chosen: CollectChoice[]) => HighlightTarget[];
+    getTargets?: (chosen: CollectChoice[], options?: { preview?: boolean }) => HighlightTarget[];
+    /** Whether the mouse-hovered row also previews workspace targets. */
+    previewOnHover?: boolean;
     /**
      * Orders windows for the Left/Right keys (clockwise from their screen
      * rectangles, like Switch to window). Omit to disable Left/Right.
@@ -61,7 +67,31 @@ export interface CollectModalOptions {
     windowRing?: (windows: WindowInfo[]) => WindowInfo[];
     /** Text describing what the action would do for the current selection. */
     getSummary?: (chosen: CollectChoice[], checked: CollectChoice[]) => string;
+    /**
+     * A scope row's count and sub-lines for the current check state. Rows are
+     * refreshed whenever checks change, so checked scopes can show their part
+     * of the combined action. Omit to show the row's static `detail`/`items`.
+     */
+    describeScopeRow?: (row: ScopeChoice, checked: CollectChoice[]) => Pick<ScopeChoice, 'detail' | 'items'>;
 }
+
+/**
+ * One tab a picker row lists. `keptBy` is a closing tab's surviving copy when
+ * the row does not list it; `keptIn` (short) and `keptInTitle` (tooltip) name
+ * where that copy is.
+ */
+export type ScopeItem = {
+    kind: 'close' | 'keep';
+    text: string;
+    suffix?: string;
+    path?: string | null;
+    leaf: WorkspaceLeaf;
+    keptBy?: WorkspaceLeaf;
+    keptIn?: string;
+    keptInTitle?: string;
+    /** Happens only if the row is checked; drawn muted. */
+    pending?: boolean;
+};
 
 const sessionWindowIndices = new Map<Window | object, number>();
 let nextSessionIndex = 2; // 1 is reserved for the main window
@@ -165,8 +195,10 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
     private nothingCheckedNotice: string;
     private commandName: string;
     private header: PickerHeader;
-    private getTargets?: (chosen: CollectChoice[]) => HighlightTarget[];
+    private getTargets?: (chosen: CollectChoice[], options?: { preview?: boolean }) => HighlightTarget[];
+    private previewOnHover: boolean;
     private getSummary?: (chosen: CollectChoice[], checked: CollectChoice[]) => string;
+    private describeScopeRow?: CollectModalOptions['describeScopeRow'];
     private windowRing?: (windows: WindowInfo[]) => WindowInfo[];
     private summaryEl?: HTMLElement;
     /** Row under the mouse: a transient preview that never moves the keyboard cursor. */
@@ -206,7 +238,9 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             icon: 'combine',
         };
         this.getTargets = options.getTargets;
+        this.previewOnHover = options.previewOnHover ?? true;
         this.getSummary = options.getSummary;
+        this.describeScopeRow = options.describeScopeRow;
         this.windowRing = options.windowRing;
 
         // The current-position dot is independent of the checkbox and keyboard cursor.
@@ -348,11 +382,9 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
     }
 
     /**
-     * Workspace marks. Checked rows are what Enter acts on and get the solid
-     * marks. The keyboard cursor row and the hovered row (mouse only) get a
-     * dashed, lighter preview of the same marks. Hover disappears when the
-     * mouse leaves; checked rows stay. The summary describes the checked rows
-     * only, because that is exactly what the action does.
+     * Checked rows are what Enter acts on and get the solid marks. The
+     * keyboard cursor row gets a dashed preview; mouse hover previews are
+     * optional for pickers whose outcome should not depend on pointer movement.
      */
     public syncTargetHighlight(): void {
         if (!this.getTargets && !this.getSummary) return;
@@ -360,14 +392,14 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             const checked = [...this.getCheckedRows()];
             const targets: HighlightTarget[] = this.getTargets ? [...this.getTargets(checked)] : [];
             if (this.getTargets) {
-                const solid = new Set(targets.map((t) => `${t.cls}|${t.el ? this.elKey(t.el) : ''}`));
-                const previewRows: CollectChoice[] = [];
-                for (const row of [this.getHighlightedItem(), this.hovered]) {
-                    if (row && !row.checked && !previewRows.includes(row)) previewRows.push(row);
-                }
+                const solidElements = new Set(targets.flatMap((t) => t.el ? [t.el] : []));
+                const previewRows = new Set<CollectChoice>();
+                const highlighted = this.getHighlightedItem();
+                if (highlighted && !highlighted.checked) previewRows.add(highlighted);
+                if (this.previewOnHover && this.hovered && !this.hovered.checked) previewRows.add(this.hovered);
                 for (const row of previewRows) {
-                    for (const t of this.getTargets([row])) {
-                        if (solid.has(`${t.cls}|${t.el ? this.elKey(t.el) : ''}`)) continue;
+                    for (const t of this.getTargets([row], { preview: true })) {
+                        if (t.el && solidElements.has(t.el)) continue;
                         targets.push({ el: t.el, cls: `${t.cls}-preview` });
                     }
                 }
@@ -377,17 +409,6 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         } catch {
             this.highlighter.clear();
         }
-    }
-
-    private elementKeys = new WeakMap<HTMLElement, number>();
-    private nextElementKey = 1;
-    private elKey(el: HTMLElement): number {
-        let key = this.elementKeys.get(el);
-        if (key === undefined) {
-            key = this.nextElementKey++;
-            this.elementKeys.set(el, key);
-        }
-        return key;
     }
 
     /** Sets (or clears) the mouse-hover row and repaints; never touches the keyboard cursor. */
@@ -522,6 +543,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
 
         if (this.modalEl) {
             this.modalEl.addClass('ntg-collect-modal');
+            if (this.header.kind === 'dedupe') this.modalEl.addClass('ntg-dedupe-picker');
             addPickerHeader(this.modalEl, this.header);
 
             // Ensure input type is 'text' so WebKit never renders a native search cancel button
@@ -758,6 +780,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
     }
 
     public updateToolbarState(): void {
+        this.refreshScopeRows();
         this.syncTargetHighlight();
         const hasChecked = this.hasAnyChecked();
         if (this.clearSelectionBtn) {
@@ -1034,41 +1057,27 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             text: identity,
         });
         const rowWindow = choice.kind === 'all' ? undefined : choice.winInfo;
-        if (rowWindow) {
-            const windowLabel = hasWindowIdentity
-                ? (isMainWindow ? 'Main window' : `Pop-out window ${getSessionWindowIndex(rowWindow)}`)
-                : '';
-            const label = [windowLabel, isCurrentPosition ? 'current window' : ''].filter(Boolean).join('; ');
-            if (label) {
-                badge.setAttribute('aria-label', label);
-                badge.setAttribute('title', label);
-            }
+        const windowLabel = rowWindow && hasWindowIdentity
+            ? (isMainWindow ? 'Main window' : `Pop-out window ${getSessionWindowIndex(rowWindow)}`)
+            : '';
+        const positionLabel = choice.kind === 'scope' ? (choice.currentPositionLabel ?? 'current window') : 'current window';
+        const label = [windowLabel, isCurrentPosition ? positionLabel : ''].filter(Boolean).join('; ');
+        if (label) {
+            badge.setAttribute('aria-label', label);
+            badge.setAttribute('title', label);
         }
 
         // Column 3 - Description column
         const colContent = el.createSpan({ cls: 'ntg-col-content' });
         colContent.title = choice.label;
-        if (choice.kind === 'scope' && choice.items?.length) colContent.addClass('ntg-col-content-multiline');
 
+        let shownItems: ScopeItem[] = [];
         if (choice.kind === 'all') {
             colContent.createSpan({ cls: 'ntg-desc-primary', text: 'All windows' });
         } else if (choice.kind === 'scope') {
-            colContent.createSpan({ cls: 'ntg-desc-primary', text: choice.label });
-            if (choice.detail) {
-                colContent.createSpan({ cls: 'ntg-desc-count', text: choice.detail });
-            }
-            if (choice.items && choice.items.length > 0) {
-                const maxItems = 6;
-                const list = colContent.createDiv({ cls: 'ntg-scope-items' });
-                for (const item of choice.items.slice(0, maxItems)) {
-                    const row = list.createDiv({ cls: `ntg-scope-item ntg-scope-item-${item.kind}`, text: item.kind === 'close' ? '✕ ' : '✓ keeps ' });
-                    applyFilePageColor(this.app, row.createSpan({ text: item.text }), item.path);
-                    appendFileExtensionTag(row, item.path);
-                }
-                if (choice.items.length > maxItems) {
-                    list.createDiv({ cls: 'ntg-scope-item ntg-scope-item-more', text: `+${choice.items.length - maxItems} more` });
-                }
-            }
+            const heading = colContent.createSpan({ cls: 'ntg-scope-heading' });
+            heading.createSpan({ cls: 'ntg-desc-primary', text: choice.label });
+            shownItems = this.renderScopeBody(choice, el, colContent);
         } else {
             const details = getWindowTabDetails(choice.winInfo);
             const groupSizes = choice.winInfo.groups.map((group) =>
@@ -1092,7 +1101,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         if (query.trim()) {
             const shownTitles: string[] = [];
             if (choice.kind === 'scope') {
-                shownTitles.push(...(choice.items ?? []).map((i) => i.text));
+                shownTitles.push(...shownItems.map((i) => i.text));
             } else if (choice.kind !== 'all') {
                 shownTitles.push(getWindowTabDetails(choice.winInfo).primaryTitle);
             }
@@ -1103,6 +1112,57 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             );
         }
 
+    }
+
+    /**
+     * (Re)renders a scope row's count and sub-lines after its heading, leaving
+     * the heading and any filter-match lines in place. Returns the items shown.
+     */
+    private renderScopeBody(choice: ScopeChoice, rowEl: HTMLElement, colContent: HTMLElement): ScopeItem[] {
+        const { detail, items = [] } = this.describeScopeRow?.(choice, this.getCheckedRows()) ?? choice;
+        const heading = colContent.querySelector<HTMLElement>('.ntg-scope-heading');
+        if (!heading) return [];
+        heading.querySelector('.ntg-desc-count')?.remove();
+        colContent.querySelector('.ntg-scope-items')?.remove();
+        if (detail) heading.createSpan({ cls: 'ntg-desc-count', text: detail });
+
+        colContent.classList.toggle('ntg-col-content-multiline', items.length > 0);
+        // Anchor checkbox and badge to the scope heading, not the list's middle.
+        rowEl.classList.toggle('ntg-grid-row-top', items.length > 0);
+        if (items.length === 0) return items;
+
+        const maxItems = 6;
+        const list = colContent.createDiv({ cls: 'ntg-scope-items' });
+        heading.insertAdjacentElement('afterend', list);
+        for (const item of items.slice(0, maxItems)) {
+            const row = list.createDiv({ cls: `ntg-scope-item ntg-scope-item-${item.kind}${item.pending ? ' ntg-scope-item-pending' : ''}` });
+            const name = item.suffix ? `${item.text} ${item.suffix}` : item.text;
+            row.title = (item.keptInTitle ? `${name} · kept copy in ${item.keptInTitle}` : name)
+                + (item.pending ? ' · if this row is checked' : '');
+            row.createSpan({ cls: 'ntg-scope-item-action', text: item.kind === 'close' ? 'Close ' : 'Keep ' });
+            applyFilePageColor(this.app, row.createSpan({ cls: 'ntg-scope-item-title', text: item.text }), item.path);
+            if (item.suffix) row.createSpan({ cls: 'ntg-scope-item-suffix', text: item.suffix });
+            appendFileExtensionTag(row, item.path);
+            if (item.keptIn) row.createSpan({ cls: 'ntg-scope-item-kept', text: item.keptIn });
+        }
+        if (items.length > maxItems) {
+            list.createDiv({ cls: 'ntg-scope-item ntg-scope-item-more', text: `+${items.length - maxItems} more` });
+        }
+        return items;
+    }
+
+    /** Re-describes rendered scope rows after the check state changes. */
+    private refreshScopeRows(): void {
+        if (!this.describeScopeRow) return;
+        const container = this.resultContainerEl ?? this.modalEl?.querySelector('.prompt-results') ?? this.modalEl;
+        if (!container) return;
+        const rowEls = container.querySelectorAll<HTMLElement>('.suggestion-item');
+        this.getSuggestions(this.inputEl?.value ?? '').forEach((choice, i) => {
+            const rowEl = rowEls[i];
+            const gridRow = rowEl?.matches('.ntg-grid-row') ? rowEl : rowEl?.querySelector<HTMLElement>('.ntg-grid-row');
+            const colContent = gridRow?.querySelector<HTMLElement>('.ntg-col-content');
+            if (choice.kind === 'scope' && gridRow && colContent) this.renderScopeBody(choice, gridRow, colContent);
+        });
     }
 
     selectSuggestion(value: CollectChoice, evt: MouseEvent | KeyboardEvent): void {

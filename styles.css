@@ -38,6 +38,17 @@
     padding-block: 0;
 }
 
+.modal-container:has(.ntg-dedupe-picker) .modal-bg {
+    background: transparent !important;
+    opacity: 1 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+
+.ntg-collect-modal.ntg-dedupe-picker {
+    border: 1px solid var(--background-modifier-border);
+}
+
 /* Shared two-column layout for navigation completion rows. */
 .suggestion-item .ntg-nav-row {
     display: flex;
@@ -505,6 +516,25 @@ body.theme-dark {
     white-space: normal;
 }
 
+/* Rows with an item list: checkbox and badge sit beside the heading line,
+ * which is as tall as the badge so all three share a centre line. */
+.ntg-grid-row.ntg-grid-row-top {
+    align-items: flex-start;
+}
+
+.ntg-grid-row-top .ntg-col-checkbox {
+    margin-top: 2px;
+}
+
+.ntg-scope-heading {
+    display: flex;
+    align-items: center;
+    flex: 0 0 100%;
+    min-width: 0;
+    min-height: 22px;
+    white-space: nowrap;
+}
+
 .ntg-window-count {
     flex: 0 0 100%;
     color: var(--text-muted);
@@ -513,70 +543,175 @@ body.theme-dark {
 
 .ntg-scope-items {
     flex: 0 0 100%;
+    min-width: 0;
     margin: 2px 0;
     color: var(--text-muted);
     font-size: var(--font-ui-smaller, 11px);
 }
 
+/* One line per entry: only the tab title is shortened, so the action label,
+ * window suffix and file-type tag always stay readable. */
 .ntg-scope-item {
-    white-space: normal;
-    overflow-wrap: anywhere;
-}
-
-.ntg-scope-item:has(> .ntg-file-ext) {
     display: flex;
     align-items: baseline;
     column-gap: 0.3em;
+    min-width: 0;
+    white-space: nowrap;
+}
+
+.ntg-scope-item:is(.ntg-scope-item-close, .ntg-scope-item-keep) {
+    color: var(--text-normal);
+}
+
+/* What happens only if this row is checked. */
+.ntg-scope-item.ntg-scope-item-pending {
+    color: var(--text-muted);
+}
+
+.ntg-scope-item-title {
+    flex: 0 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.ntg-scope-item-suffix,
+.ntg-scope-item .ntg-file-ext {
+    flex-shrink: 0;
+}
+
+/* Where a closing tab's kept copy is: the tab keep dot, then its window. */
+.ntg-scope-item-kept {
+    flex-shrink: 0;
+    margin-inline-start: 0.2em;
+    color: var(--ntg-dedupe-keep-color);
+}
+
+.ntg-scope-item-kept::before {
+    content: "";
+    display: inline-block;
+    width: 0.5em;
+    height: 0.5em;
+    margin-inline-end: 0.25em;
+    border-radius: 50%;
+    background-color: var(--ntg-dedupe-keep-color);
+    vertical-align: 0.05em;
+}
+
+.ntg-scope-item-action {
+    box-sizing: border-box;
+    display: inline-flex;
+    flex-shrink: 0;
+    min-width: 3.4em;
+    justify-content: center;
+    padding: 0.05em 0.3em;
+    border: 1px solid currentColor;
+    border-radius: 3px;
+    color: var(--ntg-dedupe-mark);
+    font-size: 0.9em;
+    line-height: 1.35;
+}
+
+.ntg-scope-item:not(.ntg-scope-item-pending) .ntg-scope-item-action {
+    background-color: color-mix(in srgb, var(--ntg-dedupe-mark) 14%, transparent);
 }
 
 .ntg-scope-item-more {
     color: var(--text-faint, var(--text-muted));
 }
 
-/* The one tab kept for a duplicated note: a distinct (green) outline from the
- * accent used for tabs about to be closed. */
-.workspace-tab-header.ntg-dedupe-keep {
-    outline: 3px solid var(--color-green, #3fb950) !important;
-    outline-offset: -3px !important;
-    background-color: color-mix(in srgb, var(--color-green, #3fb950) 30%, var(--background-secondary, transparent)) !important;
-    border-radius: var(--radius-s, 4px);
-    position: relative;
-    z-index: 2;
+body {
+    --ntg-dedupe-close-color: color-mix(in srgb, var(--color-red, #e5484d) 78%, var(--text-normal));
+    --ntg-dedupe-keep-color: color-mix(in srgb, var(--color-green, #3fb950) 65%, var(--text-normal));
+    --ntg-dedupe-tab-wash: 14%;
 }
 
-.workspace-tab-header.is-active.ntg-dedupe-keep::before,
-.workspace-tab-header.is-active.ntg-dedupe-keep::after {
-    display: none !important;
+body.theme-dark {
+    --ntg-dedupe-tab-wash: 20%;
 }
 
-/* Tabs the Deduplicate tabs picker will close: red, so they cannot be
- * mistaken for the accent-colored active tab or the green kept tab. */
+.ntg-scope-item-keep {
+    --ntg-dedupe-mark: var(--ntg-dedupe-keep-color);
+}
+.ntg-scope-item-close {
+    --ntg-dedupe-mark: var(--ntg-dedupe-close-color);
+}
+
 .workspace-tab-header.ntg-dedupe-close {
-    outline: 3px solid var(--color-red, #e5484d) !important;
-    outline-offset: -3px !important;
-    background-color: color-mix(in srgb, var(--color-red, #e5484d) 30%, var(--background-secondary, transparent)) !important;
+    background-color: color-mix(in srgb, var(--ntg-dedupe-close-color) var(--ntg-dedupe-tab-wash), var(--background-secondary)) !important;
     border-radius: var(--radius-s, 4px);
+}
+
+/* A preview is the solid mark without its fill: red title alone, hollow keep ring. */
+.workspace-tab-header:is(.ntg-dedupe-close, .ntg-dedupe-close-preview) .workspace-tab-header-inner-title {
+    color: var(--ntg-dedupe-close-color);
+}
+
+.workspace-tab-header:is(.ntg-dedupe-keep, .ntg-dedupe-keep-preview) .workspace-tab-header-inner-title::before {
+    content: "";
+    display: inline-block;
+    width: 0.42em;
+    height: 0.42em;
+    margin-inline-end: 0.5em;
+    border: 1.5px solid var(--ntg-dedupe-keep-color);
+    border-radius: 50%;
+    vertical-align: 0.08em;
+}
+
+.workspace-tab-header.ntg-dedupe-keep .workspace-tab-header-inner-title::before {
+    background-color: var(--ntg-dedupe-keep-color);
+}
+
+.workspace-tabs:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview) {
     position: relative;
-    z-index: 2;
 }
 
-.workspace-tab-header.is-active.ntg-dedupe-close::before,
-.workspace-tab-header.is-active.ntg-dedupe-close::after {
-    display: none !important;
-}
-
-.workspace-tabs.ntg-dedupe-close-group {
-    position: relative;
-}
-
-.workspace-tabs.ntg-dedupe-close-group::after {
+.workspace-tabs:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview)::after {
     content: "";
     position: absolute;
     inset: 0;
     z-index: 5;
     pointer-events: none;
-    box-shadow: inset 0 0 0 3px var(--color-red, #e5484d);
-    background: color-mix(in srgb, var(--color-red, #e5484d) 10%, transparent);
+    border: var(--ntg-dedupe-rim-width, 2px) dashed var(--ntg-dedupe-close-color);
+}
+
+.workspace-tabs.ntg-dedupe-close-group::after {
+    border-style: solid;
+    box-shadow: inset 0 0 0 2px var(--ntg-dedupe-close-color),
+        inset 0 0 14px color-mix(in srgb, var(--ntg-dedupe-close-color) 20%, transparent);
+}
+
+/* The window buttons sit above the corner group of a frameless window and
+ * hide its outline; continue the outline's outer edges across them. */
+body:has(.workspace-tabs.mod-top-right-space:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview)) .titlebar-button-container.mod-right::after,
+body:has(.workspace-tabs.mod-top-left-space:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview)) .titlebar-button-container.mod-left::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    border: 0 dashed var(--ntg-dedupe-close-color);
+    border-top-width: var(--ntg-dedupe-rim-width, 2px);
+}
+
+body:has(.workspace-tabs.mod-top-right-space:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview)) .titlebar-button-container.mod-right::after {
+    border-right-width: var(--ntg-dedupe-rim-width, 2px);
+}
+
+body:has(.workspace-tabs.mod-top-left-space:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview)) .titlebar-button-container.mod-left::after {
+    border-left-width: var(--ntg-dedupe-rim-width, 2px);
+}
+
+/* Match the solid outline's border plus its 2px inset line. */
+body:has(.workspace-tabs.mod-top-right-space.ntg-dedupe-close-group) .titlebar-button-container.mod-right::after {
+    border-style: solid;
+    border-top-width: calc(var(--ntg-dedupe-rim-width, 2px) + 2px);
+    border-right-width: calc(var(--ntg-dedupe-rim-width, 2px) + 2px);
+}
+
+body:has(.workspace-tabs.mod-top-left-space.ntg-dedupe-close-group) .titlebar-button-container.mod-left::after {
+    border-style: solid;
+    border-top-width: calc(var(--ntg-dedupe-rim-width, 2px) + 2px);
+    border-left-width: calc(var(--ntg-dedupe-rim-width, 2px) + 2px);
 }
 
 .ntg-picker-header {
@@ -646,14 +781,6 @@ body.theme-dark {
     border-top: 1px solid var(--background-modifier-border);
 }
 
-.ntg-scope-item-close {
-    color: var(--color-red, #e5484d);
-}
-
-.ntg-scope-item-keep {
-    color: var(--color-green, #3fb950);
-}
-
 /* Short windows (small screens, small pop-outs): the picker is sized by the
  * window it opens in, so reclaim vertical space for the list. Keep the title
  * row, drop the wrapped hint, tighten the keyboard-hints footer and the
@@ -716,26 +843,11 @@ body.theme-dark {
     flex: 0 0 auto;
 }
 
-/* Preview marks (keyboard cursor row and mouse hover in the checkbox pickers):
- * the same marks as the solid ones but dashed and untinted, so they cannot be
- * mistaken for what Enter will act on. Checked rows keep the solid marks. */
-.workspace-tab-header.ntg-dedupe-close-preview,
-.workspace-tab-header.ntg-dedupe-keep-preview {
-    outline: 2px dashed var(--ntg-preview-color) !important;
-    outline-offset: -2px !important;
-    border-radius: var(--radius-s, 4px);
-    position: relative;
-    z-index: 2;
-}
-.workspace-tab-header.ntg-dedupe-close-preview { --ntg-preview-color: var(--color-red, #e5484d); }
-.workspace-tab-header.ntg-dedupe-keep-preview { --ntg-preview-color: var(--color-green, #3fb950); }
-
-.workspace-tabs.ntg-dedupe-close-group-preview,
+/* Unchecked alternatives use dashed, untinted preview marks. */
 .workspace-tabs.ntg-switch-target-group-preview,
 .ntg-switch-target-window-preview {
     position: relative;
 }
-.workspace-tabs.ntg-dedupe-close-group-preview::after,
 .workspace-tabs.ntg-switch-target-group-preview::after,
 .ntg-switch-target-window-preview::after {
     content: "";
@@ -745,7 +857,6 @@ body.theme-dark {
     pointer-events: none;
     border: 3px dashed var(--ntg-preview-color);
 }
-.workspace-tabs.ntg-dedupe-close-group-preview { --ntg-preview-color: var(--color-red, #e5484d); }
 .workspace-tabs.ntg-switch-target-group-preview { --ntg-preview-color: var(--ntg-target-color, var(--text-accent, #a78bfa)); }
 .ntg-switch-target-window-preview { --ntg-preview-color: var(--color-green, #3fb950); }
 .ntg-switch-target-window-preview::after { z-index: 1000; border-width: 4px; }

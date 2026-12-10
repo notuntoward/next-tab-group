@@ -131,6 +131,8 @@ The command only offers what is actually useful right now:
 - If only one distinct action is possible (for example a single window with a single group, or duplicates that exist only in one place), it runs immediately without a picker.
 - Otherwise it opens a picker like **Collect tabs**: each row shows how many tabs it would close, the narrowest scope is checked by default, Space toggles rows, and Enter or **Deduplicate** acts on everything checked (the union of the scopes).
 
+The dot marks where the command opened: **This tab group** when that row is shown, otherwise the current window. The checkboxes choose the scope. Each row lists the tabs it closes or keeps, one line per tab. Every tab the checked rows close is listed once, under the narrowest row that holds it, whether that row is checked or not: a window row lists its own closing tabs, and **Across all windows** lists only tabs no narrower row holds. The kept copy of a note is listed next to its closes when that row holds it; otherwise each close ends with a small green dot and the kept copy's window name (or "this group", "same group" or "other group" within one window); hover it for the full text. Lines that happen now have a filled action label. An unchecked row then adds, as muted lines with an outlined label, what checking it would add. Within each part, lines follow the tabs' layout order, left to right in a tab group, so a row reads the same whatever else is checked. Each row's count states how many of its own tabs the checked rows close and how many more checking it would close ("4 of 5 tabs to close, 1 more to close if checked"). A tab outside the row's own window or group is named with its window. The row lists, the tab marks and the footer count are computed from the same per-row result, so they always agree. Long titles are shortened with "…" so the window name after them stays visible. Each row's checkbox and window tile line up with its heading. Tabs to close get a soft red fill and red title; the surviving copy gets a small green dot. The keyboard-highlighted unchecked row previews what it would add with a lighter version of the same marks (red title without fill, hollow ring) and a dashed group rim; mouse hover does not change workspace marks. Groups to close get a solid red rim. The picker backdrop stays clear.
+
 For each duplicated file, the surviving tab is chosen in this order:
 
 1. The currently active tab (if it points to that file).
@@ -211,9 +213,9 @@ Each confirmation dialog lists every tab to be closed, grouped by note with coun
 - **Also outline the window you will switch to** � In Switch to tab and Switch to tab group, outlines the target window in green (only with more than one window). On by default.
 - **Highlight the windows Collect tabs will gather** � In the Collect tabs picker, outlines each window whose tabs the selection (checked and highlighted rows) will collect. On by default.
 - **Highlight the tab groups Collect tabs will gather** � In the Collect tabs picker, outlines each tab group inside those windows. On by default.
-- **Highlight the tabs Deduplicate tabs will close** � In the Deduplicate tabs picker, outlines in red the duplicate tabs the selected (checked and highlighted) options will close. On by default.
-- **Highlight the tab Deduplicate tabs will keep** � Outlines in green the one tab kept for each duplicated note. On by default.
-- **Highlight the tab groups Deduplicate tabs will clean** � Outlines each tab group containing tabs that will be closed. On by default.
+- **Highlight the tabs Deduplicate tabs will close** — Marks duplicate tab headers with a soft red fill and red title. On by default.
+- **Highlight the tab Deduplicate tabs will keep** — Marks the surviving tab for each duplicated note in green. On by default.
+- **Highlight the tab groups Deduplicate tabs will clean** — Adds a solid red rim with a soft inner edge glow to groups that contain tabs to close. Keyboard previews of unchecked scopes get a dashed rim without the glow. On by default.
 
 - **Color the active tab** — Highlight the active tab with a custom background color in both light and dark mode. Off by default.
 - **Active tab color (light mode)** — Background color for the active tab when Obsidian is in light mode.
