@@ -137,6 +137,7 @@ interface DedupeListItem {
 
 export interface WindowInfo {
     window: Window | undefined;
+    windowIndex?: number;
     groups: TabGroupInfo[];
     representative: WorkspaceLeaf;
     lastActive: number;
@@ -694,6 +695,7 @@ export default class NextTabGroupPlugin extends Plugin {
 
                 return {
                     window: entry.window,
+                    windowIndex: entry.windowIndex,
                     groups: windowGroups,
                     representative,
                     lastActive: this.getLeafLastActive(representative),

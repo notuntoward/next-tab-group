@@ -22,6 +22,7 @@ type TestPlugin = NextTabGroupPlugin & {
     switchToTab: () => void;
     switchToTabGroup: () => void;
     switchToWindow: () => void;
+    renderWindowSuggestion: (window: WindowInfo, element: HTMLElement) => void;
     dedupeInGroup: () => Promise<void>;
     dedupeInAllGroups: () => Promise<void>;
     dedupeInAllWindows: () => Promise<void>;
@@ -204,6 +205,30 @@ describe('canonical model', () => {
     });
 
     describe('command regression', () => {
+        it('keeps an existing picker snapshot numbered after a window closes', () => {
+            const ar = arrange(app);
+            const secondWindow = {} as Window;
+            const secondContainer = new MockWorkspaceContainer('window', secondWindow);
+            const secondGroup = new MockWorkspaceParent(secondContainer);
+            const secondLeaf = leaf('zz-second', 'Second.md', secondGroup, secondContainer);
+            app.workspace.allLeaves.push(secondLeaf);
+
+            const before = plugin.buildNavigationModel(asLeaf(ar.mainA1));
+            const oldSecond = before.windows.find((w) => w.window === secondWindow)!;
+            const oldRow = rowEl();
+            plugin.renderWindowSuggestion(oldSecond, oldRow);
+            expect(oldRow.querySelector('.ntg-window-badge')?.textContent).toBe('3');
+
+            app.workspace.allLeaves = app.workspace.allLeaves.filter((l) => l !== ar.popupC1 && l !== ar.popupC2);
+            const after = plugin.buildNavigationModel(asLeaf(ar.mainA1));
+            const newSecond = after.windows.find((w) => w.window === secondWindow)!;
+            const newRow = rowEl();
+            plugin.renderWindowSuggestion(newSecond, newRow);
+            plugin.renderWindowSuggestion(oldSecond, oldRow);
+            expect(newRow.querySelector('.ntg-window-badge')?.textContent).toBe('2');
+            expect(oldRow.querySelector('.ntg-window-badge')?.textContent).toBe('3');
+        });
+
         function captureItems<T>(ctor: typeof MockFuzzySuggestModal): { captured?: MockFuzzySuggestModal<T>; restore: () => void } {
             const originalOpen = ctor.prototype.open;
             const state: { captured?: MockFuzzySuggestModal<T> } = {};

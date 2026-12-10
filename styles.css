@@ -637,8 +637,15 @@ body.theme-dark {
 }
 
 .workspace-tab-header.ntg-dedupe-close {
-    background-color: color-mix(in srgb, var(--ntg-dedupe-close-color) var(--ntg-dedupe-tab-wash), var(--background-secondary)) !important;
+    --ntg-dedupe-tab-fill: color-mix(in srgb, var(--ntg-dedupe-close-color) var(--ntg-dedupe-tab-wash), var(--background-secondary));
+    --tab-background-active: var(--ntg-dedupe-tab-fill) !important;
+    --tab-background-hover: var(--ntg-dedupe-tab-fill) !important;
+    background-color: var(--ntg-dedupe-tab-fill) !important;
     border-radius: var(--radius-s, 4px);
+}
+
+body.ntg-color-active-tab:is(.theme-light, .theme-dark) .workspace-tabs.mod-active .workspace-tab-header.is-active.ntg-dedupe-close {
+    background-color: var(--ntg-dedupe-tab-fill) !important;
 }
 
 /* A preview is the solid mark without its fill: red title alone, hollow keep ring. */
