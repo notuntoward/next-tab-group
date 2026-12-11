@@ -1,8 +1,22 @@
 import { describe, expect, it, vi } from 'vitest';
 import NextTabGroupPlugin, { NextTabGroupSettingTab } from '../main.ts';
 import { MockApp } from './mocks/obsidian';
+import type { App } from 'obsidian';
 
 describe('NextTabGroupSettingTab getSettingDefinitions', () => {
+    it('migrates the old group confirmation preference without overriding an explicit new preference', async () => {
+        for (const [stored, expected] of [
+            [{ confirmDedupeGroup: true }, true],
+            [{ confirmDedupeGroup: true, alwaysShowDedupePicker: false }, false],
+        ] as const) {
+            const app = new MockApp();
+            const plugin = new NextTabGroupPlugin(app as unknown as App, {} as never);
+            vi.spyOn(plugin, 'loadData').mockResolvedValue(stored);
+            await plugin.onload();
+            expect(plugin.settings.alwaysShowDedupePicker).toBe(expected);
+            plugin.onunload();
+        }
+    });
     it('returns declarative setting definitions grouped into three sections', async () => {
         const app = new MockApp();
         const plugin = new NextTabGroupPlugin(app as any, {} as any);
@@ -25,13 +39,9 @@ describe('NextTabGroupSettingTab getSettingDefinitions', () => {
         const definitions = settingTab.getSettingDefinitions();
 
         const dedupeItems = definitions[0].items;
-        expect(dedupeItems).toHaveLength(3);
-        expect(dedupeItems[0].control.key).toBe('confirmDedupeGroup');
+        expect(dedupeItems).toHaveLength(1);
+        expect(dedupeItems[0].control.key).toBe('alwaysShowDedupePicker');
         expect(dedupeItems[0].control.type).toBe('toggle');
-        expect(dedupeItems[1].control.key).toBe('confirmDedupeAllGroups');
-        expect(dedupeItems[1].control.type).toBe('toggle');
-        expect(dedupeItems[2].control.key).toBe('confirmDedupeAllWindows');
-        expect(dedupeItems[2].control.type).toBe('toggle');
 
         const switchItems = definitions[1].items;
         expect(switchItems).toHaveLength(2);
@@ -85,7 +95,7 @@ describe('NextTabGroupSettingTab getSettingDefinitions', () => {
         await settingTab.setControlValue('activeTabColorDark', '#000000');
         expect(applySpy).toHaveBeenCalledTimes(3);
 
-        await settingTab.setControlValue('confirmDedupeGroup', true);
+        await settingTab.setControlValue('alwaysShowDedupePicker', true);
         expect(applySpy).toHaveBeenCalledTimes(3);
     });
 });

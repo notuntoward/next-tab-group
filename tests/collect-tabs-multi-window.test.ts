@@ -69,6 +69,34 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
         await plugin.onload();
     });
 
+    it('deduplicate uses the captured current group when focus changes before Enter', async () => {
+        const here = new MockWorkspaceParent(rootContainer);
+        const there = new MockWorkspaceParent(popoutContainer1);
+        const active = leaf('dedupe-active', 'Same.md', here, rootContainer);
+        const duplicate = leaf('dedupe-duplicate', 'Same.md', here, rootContainer);
+        const otherWindow = leaf('dedupe-other-window', 'Same.md', there, popoutContainer1);
+        app.workspace.rootLeaves = [active, duplicate];
+        app.workspace.allLeaves = [active, duplicate, otherWindow];
+        app.workspace.setActiveLeaf(active);
+        let modal: CollectTabsModal | undefined;
+        const open = vi.spyOn(CollectTabsModal.prototype, 'open').mockImplementation(function (this: CollectTabsModal) {
+            modal = this;
+        });
+        try {
+            await (plugin as unknown as { runDedupeTabs(): Promise<void> }).runDedupeTabs();
+            expect(modal).toBeDefined();
+            app.workspace.setActiveLeaf(otherWindow);
+            modal!.executeCollection();
+            expect(duplicate.detached).toBe(true);
+            expect(active.detached).toBe(false);
+            expect(otherWindow.detached).toBe(false);
+            expect(otherWindow.parent).toBe(there);
+        } finally {
+            modal?.onClose();
+            open.mockRestore();
+        }
+    });
+
     describe('Collect tabs hover, cursor and Left/Right window navigation', () => {
         function setup(withRing = true) {
             const m1 = leaf('m1', 'M.md', new MockWorkspaceParent(rootContainer), rootContainer);
@@ -213,6 +241,43 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             expect(msg).toMatch(/^No tabs to collect in window \d+\.$/);
             expect(a.detached).toBe(false);
             expect(b.detached).toBe(false);
+        });
+    });
+
+    describe('Collect tabs destination group', () => {
+        it('merges into the window\'s largest group and keeps focus on the moved active tab', async () => {
+            const small = new MockWorkspaceParent(rootContainer);
+            const large = new MockWorkspaceParent(rootContainer);
+            const active = leaf('a', 'Active.md', small, rootContainer);
+            const big = ['x', 'y', 'z'].map((id) => leaf(id, `${id}.md`, large, rootContainer));
+            app.workspace.allLeaves = [active, ...big];
+            app.workspace.rootLeaves = [active, ...big];
+            app.workspace.setActiveLeaf(active);
+            const create = vi.spyOn(app.workspace, 'createLeafInParent');
+
+            await plugin.collectTabsToWindow('current');
+
+            expect(create).toHaveBeenCalledTimes(1);
+            expect(create.mock.calls[0][0]).toBe(large);
+            expect(big.every((l) => !l.detached && l.parent === large)).toBe(true);
+            expect(active.detached).toBe(true);
+            const moved = create.mock.results[0].value as MockWorkspaceLeaf;
+            expect(app.workspace.activeLeaf).toBe(moved);
+        });
+
+        it('keeps the current group when it ties for the most tabs', async () => {
+            const here = new MockWorkspaceParent(rootContainer);
+            const other = new MockWorkspaceParent(rootContainer);
+            const a = leaf('a', 'A.md', here, rootContainer);
+            const b = leaf('b', 'B.md', other, rootContainer);
+            app.workspace.allLeaves = [b, a];
+            app.workspace.rootLeaves = [b, a];
+            app.workspace.setActiveLeaf(a);
+
+            await plugin.collectTabsToWindow('current');
+
+            expect(a.detached).toBe(false);
+            expect(b.detached).toBe(true);
         });
     });
 
@@ -1151,8 +1216,8 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
             const modal = new CollectTabsModal(app as unknown as App, currentWin, [], () => {});
             expect(modal.instructions).toEqual([
                 { command: '↑↓', purpose: 'navigate' },
-                { command: 'space', purpose: 'toggle' },
-                { command: '↵', purpose: 'collect' },
+                { command: 'space', purpose: 'toggle row' },
+                { command: '↵', purpose: 'activate / collect' },
                 { command: 'esc', purpose: 'cancel' },
             ]);
         });
@@ -3080,7 +3145,7 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 modal.close();
             });
 
-            it('2. Clear button becomes visible when windows are selected, reachable via TAB, and activatable via Spacebar', () => {
+            it('2. Clear button is reachable when windows are selected and retains native Space activation', () => {
                 const m1 = leaf('m1', 'Main Note.md', new MockWorkspaceParent(rootContainer), rootContainer);
                 const p1 = leaf('p1', 'Pop1.md', new MockWorkspaceParent(popoutContainer1), popoutContainer1);
 
@@ -3117,12 +3182,14 @@ describe('Multi-Window Collect Tabs (Option 2)', () => {
                 controls = modal.getFocusableControls();
                 expect(controls.includes(modal.clearSelectionBtn!)).toBe(true);
 
-                // Focus clear button and press Spacebar to activate
-                modal.clearSelectionBtn?.focus();
+                const button = modal.clearSelectionBtn!;
+                button.focus();
                 const spaceEvt = new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true, cancelable: true });
-                modal.clearSelectionBtn?.dispatchEvent(spaceEvt);
+                expect(button.dispatchEvent(spaceEvt)).toBe(true);
+                expect(modal.getCheckedRows()).toHaveLength(modal.buildChoices().length);
 
-                // Selection is cleared
+                // jsdom doesn't synthesize the native button click on Space.
+                button.click();
                 expect(modal.hasAnyChecked()).toBe(false);
                 // Clear button is hidden again
                 expect(modal.clearSelectionBtn?.style.display).toBe('none');

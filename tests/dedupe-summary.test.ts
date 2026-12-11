@@ -2,15 +2,11 @@ import { describe, it, expect, beforeEach } from 'vitest';
 import type { App, WorkspaceLeaf } from 'obsidian';
 import NextTabGroupPlugin from '../main.ts';
 import { MockApp, MockWorkspaceContainer, MockWorkspaceLeaf, MockWorkspaceParent } from './mocks/obsidian';
+import { planDeduplication, type DedupePlan } from '../src/utils/dedupe';
 
 type TestPlugin = NextTabGroupPlugin & {
     dedupeEmptied: (toRemove: WorkspaceLeaf[]) => { groups: number; windows: number };
-    dedupeSummary: (
-        scopes: unknown[],
-        chosen: Array<{ id: string }>,
-        activeLeaf: WorkspaceLeaf | null,
-        checkedIds?: string[],
-    ) => string;
+    dedupePlanSummary: (plan: DedupePlan) => string;
 };
 
 describe('dedupe summary: tab groups and windows that close', () => {
@@ -60,7 +56,7 @@ describe('dedupe summary: tab groups and windows that close', () => {
         expect(plugin.dedupeEmptied(asL(a))).toEqual({ groups: 1, windows: 0 });
     });
 
-    it('mentions groups and windows only when their count is nonzero', () => {
+    it('reports the exact selected close count and duplicate-note count', () => {
         const g1 = new MockWorkspaceParent(mainC);
         const p1 = new MockWorkspaceParent(popC);
         const a = leaf('a', g1, mainC);
@@ -68,16 +64,15 @@ describe('dedupe summary: tab groups and windows that close', () => {
         const keepish = leaf('k', g1, mainC);
         app.workspace.allLeaves = [a, dup, keepish];
         app.workspace.setActiveLeaf(a);
-        const scope = { id: 'all', kind: 'all', label: 'Across all windows', leaves: [a, dup, keepish], removeCount: 1 };
-        const text = plugin.dedupeSummary([scope], [{ id: 'all' }], a as unknown as WorkspaceLeaf);
-        expect(text).toBe('Enter closes 1 tab, 1 tab group, 1 window');
+        const all = asL(a, dup, keepish);
+        const text = plugin.dedupePlanSummary(planDeduplication(all, new Set(all), () => all[0]));
+        expect(text).toBe('Will close 1 tab (duplicates of 1 note); 0 pinned tabs kept.');
 
         const dup2 = new MockWorkspaceLeaf('a.md').setId('e').setParent(g1).setContainer(mainC);
         app.workspace.allLeaves = [a, dup2, keepish];
-        const scope2 = { id: 'all', kind: 'all', label: 'Across all windows', leaves: [a, dup2, keepish], removeCount: 1 };
-        expect(plugin.dedupeSummary([scope2], [{ id: 'all' }], a as unknown as WorkspaceLeaf)).toBe(
-            'Enter closes 1 tab',
-        );
+        const changed = asL(a, dup2, keepish);
+        expect(plugin.dedupePlanSummary(planDeduplication(changed, new Set(), () => changed[0]))).toBe(
+            'Will close 0 tabs (duplicates of 0 notes); 0 pinned tabs kept.');
     });
 
     it('matches a multi-window layout: counts every emptied group and window, but not a group that keeps a New tab', () => {
@@ -111,8 +106,8 @@ describe('dedupe summary: tab groups and windows that close', () => {
         // so the UR pop-out closes. The LR left group keeps its New tab.
         expect(plugin.dedupeEmptied(asL(wa, ulDup, urDup, lrDup))).toEqual({ groups: 2, windows: 1 });
 
-        const scope = { id: 'all', kind: 'all', label: 'all', leaves: all, removeCount: 4 };
-        const text = plugin.dedupeSummary([scope], [{ id: 'all' }], emacs as unknown as WorkspaceLeaf);
-        expect(text).toMatch(/^Enter closes \d+ tabs?, 2 tab groups, 1 window$/);
+        const leaves = asL(...all);
+        const text = plugin.dedupePlanSummary(planDeduplication(leaves, new Set(leaves), (copies) => copies[0]));
+        expect(text).toBe('Will close 4 tabs (duplicates of 2 notes); 0 pinned tabs kept.');
     });
 });

@@ -372,7 +372,7 @@ describe('commons adoption: the dedupe confirmation names groups from the model 
         container = new MockWorkspaceContainer('root', {} as Window);
         plugin = createPlugin(app);
         await plugin.onload();
-        plugin.settings.confirmDedupeAllGroups = true;
+        plugin.settings.alwaysShowDedupePicker = true;
         plugin.askConfirmation = vi.fn().mockResolvedValue(false);
     });
 
@@ -432,7 +432,7 @@ describe('commons adoption: the dedupe confirmation names groups from the model 
         const dup = leaf('dup', 'Note.md', popGroup, popContainer);
         app.workspace.allLeaves = [keep, dup];
         app.workspace.setActiveLeaf(keep);
-        plugin.settings.confirmDedupeAllWindows = true;
+        plugin.settings.alwaysShowDedupePicker = true;
 
         await plugin.dedupeInAllWindows();
         const call = (plugin.askConfirmation as unknown as { mock: { calls: [string, HTMLElement][] } }).mock

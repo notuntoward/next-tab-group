@@ -141,7 +141,7 @@ type AugmentedEl = HTMLElement & {
     empty(): void;
     addClass(cls: string): void;
     setText(text: string): void;
-    createDiv(opts: { cls: string }): AugmentedEl;
+    createDiv(opts?: { cls: string }): AugmentedEl;
 };
 
 function augment(el: HTMLElement): AugmentedEl {
@@ -155,9 +155,9 @@ function augment(el: HTMLElement): AugmentedEl {
     a.setText = function (this: HTMLElement, text: string) {
         this.textContent = text;
     };
-    a.createDiv = function (this: HTMLElement, opts: { cls: string }) {
+    a.createDiv = function (this: HTMLElement, opts?: { cls: string }) {
         const child = document.createElement('div');
-        for (const cls of opts.cls.split(' ')) {
+        for (const cls of opts?.cls.split(' ') ?? []) {
             if (cls) child.classList.add(cls);
         }
         this.appendChild(child);
@@ -588,7 +588,7 @@ describe('canonical model', () => {
 
             app2.workspace.allLeaves = [keep, dup, otherGroup, popupDup];
             app2.workspace.setActiveLeaf(keep);
-            plugin2.settings.confirmDedupeGroup = false;
+            plugin2.settings.alwaysShowDedupePicker = false;
 
             await plugin2.dedupeInGroup();
 
@@ -619,7 +619,7 @@ describe('canonical model', () => {
 
             app2.workspace.allLeaves = [keep, dup, popupDup];
             app2.workspace.setActiveLeaf(keep);
-            plugin2.settings.confirmDedupeAllGroups = false;
+            plugin2.settings.alwaysShowDedupePicker = false;
 
             await plugin2.dedupeInAllGroups();
 
@@ -645,7 +645,7 @@ describe('canonical model', () => {
 
             app2.workspace.allLeaves = [keep, dup];
             app2.workspace.setActiveLeaf(keep);
-            plugin2.settings.confirmDedupeAllWindows = false;
+            plugin2.settings.alwaysShowDedupePicker = false;
 
             await plugin2.dedupeInAllWindows();
 

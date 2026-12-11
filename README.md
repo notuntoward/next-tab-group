@@ -19,7 +19,7 @@ Gathers tabs into a single tab group. Behavior depends on how many windows are o
 
 ### Single window
 
-With only one window open, gathers **all tabs from all other tab groups** into the currently active tab group, then closes all the now-empty tab groups. This is similar to the Emacs `delete-other-windows` command.
+With only one window open, gathers **all tabs from all other tab groups** into the tab group that already holds the most tabs (the active group wins a tie), so as few tabs as possible move. It then closes all the now-empty tab groups. This is similar to the Emacs `delete-other-windows` command.
 
 **Before**:
 ```
@@ -52,7 +52,7 @@ The modal lists one row per window, plus an **All windows** row:
 
 - **↑ / ↓** move the highlight; **Space** toggles the checkbox on the highlighted row.
 - Clicking anywhere on a row toggles its checkbox without closing the modal.
-- A footer toolbar offers **Select all** and **Clear selection** (shown only while something is checked), plus **Cancel** and **Collect** buttons. **Tab / Shift+Tab** cycle through the filter box and toolbar buttons.
+- A footer toolbar offers **Select all** and **Clear selection** (shown only while something is checked), plus **Cancel** and **Collect** buttons. **Tab / Shift+Tab** move focus without changing the selection; **Enter** activates the focused button. From the filter, **Enter** collects only the checked windows.
 - The Emacs motion keys shared by all of this plugin's modals work here too: **⌃F** / **⌃B** move the input cursor, **⌃N** / **⌃P** move the selection.
 
 **What gets collected**
@@ -60,7 +60,7 @@ The modal lists one row per window, plus an **All windows** row:
 Pressing **Enter** or clicking **Collect** collects exactly the checked rows. The highlighted row is only a cursor: an unchecked row is never collected. With no rows checked, the modal stays open and reports that nothing was selected. Collecting a single window behaves like the single-window case above; collecting several windows merges them:
 
 - When collecting multiple selected windows, the destination is the **main window** if it is checked; otherwise it is the window the command was invoked from, as captured when the modal opened (so moving focus while the modal is up cannot redirect your tabs to the wrong window). Selecting just one window uses that window as the destination.
-- **Every tab group** of every selected window — including the destination's own other pre-existing groups — merges into one single tab group in the destination.
+- **Every tab group** of every selected window — including the destination's own other pre-existing groups — merges into one single tab group in the destination: the destination window's group with the most tabs, so the fewest tabs move.
 - Each other selected pop-out window is closed after its tabs are migrated. The main window is never closed, and a pop-out with a dialog open in it (e.g. Settings) is left open rather than force-closed.
 
 The **All windows** row is a shortcut for selecting everything, which always merges into the main window. Use multi-window collect when you've spread related notes across pop-outs and want to fold them back into one window and one group.
@@ -121,32 +121,35 @@ Use this when you need to reorient your workspace layout for better screen utili
 
 **Command ID:** `dedupe-tabs`
 
-Closes duplicate tabs that point to the same file, leaving at most one tab per note within the chosen scope. Tabs backed by files are the only tabs considered; views and utilities such as the graph, Settings, and Daily Notes calendar are ignored. Scopes, narrowest first:
+Closes duplicate tabs that point to the same file. Only file-backed tabs are considered; utility views such as the graph and Settings are ignored. **Pinned tabs never close**, including pinned copies outside the checked groups. All pinned copies survive; otherwise one representative survives among the selected copies.
 
-- **This tab group**
-- **This window** (all of its tab groups)
-- **Each other window**, individually
-- **All windows**
+- **This tab group** is the default preset (also **Alt+1**). If the current group has nothing to close, the picker opens with **All windows** selected instead, so Enter always acts.
+- **All windows** selects every displayed, selectable group (**Alt+2**).
+- Window checkboxes select their displayed groups. Individual groups can then be unchecked; a mixed window shows a partially checked box and the preset reads **Custom selection**.
+- From the filter, **Space** toggles the highlighted window or group, and **Enter** deduplicates only the checked groups. **Tab / Shift+Tab** move focus without changing the selection; **Enter** on a button activates that button, including presets, disclosure buttons and Cancel. **Left / Right** move between windows when enabled.
 
-The command only offers what is actually useful right now:
+The list is based on duplicates across **all** windows and does not change when checkboxes change. Every window remains visible, including windows with nothing deletable. Groups containing duplicates and the current group appear beneath their window. The current window comes first, other windows follow their session numbers, and groups follow spatial ring order with the current group first. A dot marks the current group. A lone displayed group's heading is omitted; its window checkbox stands in for it, with tab indentation aligned to the other windows' tab columns.
 
-- If there is nothing to deduplicate, it shows a notice and does nothing.
-- If only one distinct action is possible (for example a single window with a single group, or duplicates that exist only in one place), it runs immediately without a picker.
-- Otherwise it opens a picker like **Collect tabs**: each row shows how many tabs it would close, the narrowest scope is checked by default, Space toggles rows, and Enter or **Deduplicate** acts on everything checked (the union of the scopes).
+Each duplicate tab appears once under its actual group: red **CLOSE** means it will close, light/dashed red **CLOSE** means it could close with a broader selection, and green **KEEP** marks a representative. Pinned rows have a pin symbol. Unchecked groups start collapsed; **Show duplicate tabs** reveals their contents without selecting them. Search temporarily reveals matching groups and still searches all recognizable tab titles, window identities and HERE/MAIN, not derived counts.
 
-The dot marks where the command opened: **This tab group** when that row is shown, otherwise the current window. The checkboxes choose the scope. Each row lists the tabs it closes or keeps, one line per tab. Every tab the checked rows close is listed once, under the narrowest row that holds it, whether that row is checked or not: a window row lists its own closing tabs, and **Across all windows** lists only tabs no narrower row holds. The kept copy of a note is listed next to its closes when that row holds it; otherwise each close ends with a small green dot and the kept copy's window name (or "this group", "same group" or "other group" within one window); hover it for the full text. Lines that happen now have a filled action label. An unchecked row then adds, as muted lines with an outlined label, what checking it would add. Within each part, lines follow the tabs' layout order, left to right in a tab group, so a row reads the same whatever else is checked. Each row's count states how many of its own tabs the checked rows close and how many more checking it would close ("4 of 5 tabs to close, 1 more to close if checked"). A tab outside the row's own window or group is named with its window. The row lists, the tab marks and the footer count are computed from the same per-row result, so they always agree. Long titles are shortened with "…" so the window name after them stays visible. Each row's checkbox and window tile line up with its heading. Tabs to close get a soft red fill and red title; the surviving copy gets a small green dot. The keyboard-highlighted unchecked row previews what it would add with a lighter version of the same marks (red title without fill, hollow ring) and a dashed group rim; mouse hover does not change workspace marks. Groups to close get a solid red rim. The picker backdrop stays clear.
+Workspace marks mirror the pills: red-filled tab headers and solid group rims for closes, lighter red titles and dashed rims for possible closes, and green dots for kept copies. Hover and keyboard navigation do not change the checked action. The footer separately reports tabs to close, affected notes and all kept duplicate pins, including excluded pins. The picker backdrop stays clear.
+
+If tabs close or their pin state changes while the picker is open and that changes the deletion targets, the first confirmation refreshes the preview instead of deleting a different set. Review it and confirm again.
+
+With no duplicates, the command shows a notice. It runs directly only when every duplicate is confined to the current group and **Always show deduplicate picker** is off. Duplicates elsewhere always open the picker, even when only one deletion action is possible.
 
 For each duplicated file, the surviving tab is chosen in this order:
 
-1. The currently active tab (if it points to that file).
-2. The most recently visited tab in the active tab group.
-3. The most recently visited tab in the active window.
-4. The most recently visited tab in any other window.
-5. A deterministic fallback.
+1. Every pinned copy, even outside the selection.
+2. The currently active tab (if selected and it points to that file).
+3. The most recently visited selected tab in the active tab group.
+4. The most recently visited selected tab in the active window.
+5. The most recently visited selected tab in any other window.
+6. A deterministic fallback.
 
 After a vault restart or plugin reload, recent-tab information may be unavailable initially. In that case, the plugin chooses a surviving tab deterministically.
 
-The confirmation dialog settings below apply only when the command runs directly without the picker.
+The former current-group confirmation preference migrates to **Always show deduplicate picker**. The wider-scope confirmation preferences are no longer needed: those cases always show the picker.
 
 ## Switch to Tab
 
@@ -206,11 +209,9 @@ Go to **Settings → Hotkeys** in Obsidian, search for each command, and assign 
 
 ## Deduplicate tabs
 
-- **Confirm before deduplicating in group** — Show a confirmation dialog listing the tabs to be removed when running "Deduplicate tabs" directly on a single tab group. Off by default; enable to prompt before closing tabs in the current group.
-- **Confirm before deduplicating in all groups** — Show a confirmation dialog when running "Deduplicate tabs" directly on a window. On by default; disable to run without prompting.
-- **Confirm before deduplicating in all windows** — Show a confirmation dialog when running "Deduplicate tabs" directly on all windows. On by default; disable to run without prompting.
+- **Always show deduplicate picker** — Preview even when every duplicate is in the current group. Off by default; duplicates outside that group always open the picker. Pinned tabs never close.
 
-Each confirmation dialog lists every tab to be closed, grouped by note with counts per tab group and per window, before anything is removed.
+The picker previews tab outcomes before anything is removed.
 
 ## Switch tabs
 

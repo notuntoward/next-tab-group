@@ -22,6 +22,13 @@ const mainTsPath = path.resolve(__dirname, '../main.ts');
 const mainTsSource = fs.readFileSync(mainTsPath, 'utf-8');
 
 describe('Architecture guardrails: workspace/leaf lifecycle safety', () => {
+    it('rechecks pin and attachment safety before detaching a deduplication target', () => {
+        const executor = mainTsSource.match(/private async executeDedupePlan\([\s\S]*?\n    \}/)?.[0];
+        expect(executor).toBeDefined();
+        expect(executor).toMatch(/!kit\.isLeafDetached\(leaf\) && !isPinned\(leaf\)/);
+        expect(executor).toContain('leaf.detach()');
+        expect(executor).not.toMatch(/\.close\(/);
+    });
     it('never manually detaches a split/tab-group container (WorkspaceParent), only individual leaves', () => {
         // History: commit 0fff05f added `parent.detach()` calls on now-empty
         // split/tab-group containers after evacuating their leaves during

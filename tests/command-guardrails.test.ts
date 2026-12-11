@@ -152,7 +152,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [activeA1, dupA1, otherGroupDupA2];
             app.workspace.setActiveLeaf(activeA1);
 
-            plugin.settings.confirmDedupeGroup = false;
+            plugin.settings.alwaysShowDedupePicker = false;
             await plugin.dedupeInGroup();
 
             expect(activeA1.detached).toBe(false);
@@ -175,7 +175,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [activeA1, dupA2];
             app.workspace.setActiveLeaf(activeA1);
 
-            plugin.settings.confirmDedupeAllGroups = false;
+            plugin.settings.alwaysShowDedupePicker = false;
             await plugin.dedupeInAllGroups();
 
             expect(activeA1.detached).toBe(false);
@@ -195,7 +195,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [activeA];
             app.workspace.setActiveLeaf(activeA);
 
-            plugin.settings.confirmDedupeAllWindows = false;
+            plugin.settings.alwaysShowDedupePicker = false;
             await plugin.dedupeInAllWindows();
 
             expect(activeA.detached).toBe(false);
@@ -275,7 +275,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [normal, canvasOrGraph];
             app.workspace.setActiveLeaf(normal);
 
-            plugin.settings.confirmDedupeGroup = false;
+            plugin.settings.alwaysShowDedupePicker = false;
             await expect(plugin.dedupeInGroup()).resolves.not.toThrow();
             expect(canvasOrGraph.detached).toBe(false);
             expect(normal.detached).toBe(false);
@@ -290,7 +290,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [a1, a2];
             app.workspace.setActiveLeaf(a1);
 
-            plugin.settings.confirmDedupeGroup = true;
+            plugin.settings.alwaysShowDedupePicker = true;
             // Mock askConfirmation resolving false (user clicked Cancel or pressed Escape)
             plugin.askConfirmation = vi.fn().mockResolvedValue(false);
 
@@ -316,7 +316,7 @@ describe('Command Guardrails: Multi-Window Isolation & Edge Cases', () => {
             app.workspace.rootLeaves = [keep, dup];
             app.workspace.setActiveLeaf(keep);
 
-            plugin.settings.confirmDedupeAllWindows = true;
+            plugin.settings.alwaysShowDedupePicker = true;
             plugin.askConfirmation = vi.fn().mockResolvedValue(false);
             await plugin.dedupeInAllWindows();
 

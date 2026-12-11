@@ -2,7 +2,7 @@ import { App, Notice, SuggestModal, WorkspaceLeaf } from 'obsidian';
 import { getLeafFileKey, isLeafDetached, getSessionWindowIndex, getWindowIdentity } from 'commons/workspace';
 import { applyFilePageColor } from 'commons/color';
 import { ownerWindow, setTimeoutIn } from 'commons/windows';
-import { addPickerHeader, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from '../utils/modal';
+import { addPickerHeader, applyModalAppearance, attachSuggestionEnterAction, registerEmacsMotionKeys, closeOnEscapeFromOtherWindows, getChooser, setSelectedItemSafely, type PickerHeader } from '../utils/modal';
 import type { WindowInfo } from '../../main';
 import { TargetHighlighter, type HighlightTarget } from 'commons/workspace';
 import { appendFileExtensionTag } from '../utils/dom';
@@ -193,6 +193,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         options: CollectModalOptions = {},
     ) {
         super(app);
+        attachSuggestionEnterAction(this, () => this.executeCollection());
         this.onPick = onPick;
         this.actionLabel = options.actionLabel ?? 'Collect';
         this.nothingCheckedNotice = options.nothingCheckedNotice ?? 'Nothing checked.';
@@ -252,8 +253,8 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         this.setInstructions([
             { command: '↑↓', purpose: 'navigate' },
             ...(options.windowRing ? [{ command: '←→', purpose: 'neighbor window' }] : []),
-            { command: 'space', purpose: 'toggle' },
-            { command: '↵', purpose: this.actionLabel.toLowerCase() },
+            { command: 'space', purpose: 'toggle row' },
+            { command: '↵', purpose: `activate / ${this.actionLabel.toLowerCase()}` },
             { command: 'esc', purpose: 'cancel' },
         ]);
     }
@@ -489,6 +490,9 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
             // appeared to do nothing at all on real Obsidian.
             super.open();
             this.isOpen = true;
+            // Obsidian focuses the first focusable control on open; Enter must
+            // start in the filter, where it runs the checked action.
+            this.inputEl.focus();
         } catch (err) {
             this.isOpen = false;
             if (CollectTabsModal.activeModal === this) {
@@ -510,6 +514,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         if (this.modalEl) {
             this.modalEl.addClass('ntg-collect-modal');
             if (this.header.kind === 'dedupe') this.modalEl.addClass('ntg-dedupe-picker');
+            applyModalAppearance(this, { buttonFocus: true });
             addPickerHeader(this.modalEl, this.header);
 
             // Ensure input type is 'text' so WebKit never renders a native search cancel button
@@ -627,13 +632,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
                 }
 
                 if (evt.key === ' ' || evt.code === 'Space') {
-                    const active = this.containerEl.ownerDocument.activeElement as HTMLElement | null;
-                    if (active && active.tagName === 'BUTTON') {
-                        evt.preventDefault();
-                        evt.stopPropagation();
-                        active.click();
-                        return;
-                    }
+                    if (evt.defaultPrevented || evt.isComposing || this.modalEl.ownerDocument.activeElement?.matches('button')) return;
 
                     evt.preventDefault();
                     evt.stopPropagation();
@@ -894,7 +893,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
      * covers, its window identity and its current/main aliases. Never counts or
      * "N to close" text, which a user would not think to type.
      */
-    private rowSearchParts(row: CollectChoice): SearchPart[] {
+    protected rowSearchParts(row: CollectChoice): SearchPart[] {
         if (row.kind === 'all') return [{ text: row.label }];
         const winInfo = row.winInfo;
         const parts: SearchPart[] = [];
@@ -947,6 +946,7 @@ export class CollectTabsModal extends SuggestModal<CollectChoice> {
         el.addEventListener(
             'click',
             (evt: MouseEvent) => {
+                if ((evt.target as HTMLElement).closest('button, [data-picker-ignore-toggle]')) return;
                 evt.preventDefault();
                 evt.stopPropagation();
                 evt.stopImmediatePropagation();

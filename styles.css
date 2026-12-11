@@ -49,6 +49,175 @@
     border: 1px solid var(--background-modifier-border);
 }
 
+/* Top area spacing matches the footer: title, presets and filter each get one
+ * small gap instead of Obsidian's roomy prompt padding. */
+.ntg-dedupe-picker .ntg-picker-header {
+    padding: var(--size-4-2, 8px) var(--size-4-3, 12px) 0;
+}
+
+.ntg-dedupe-methods {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--size-4-2, 8px);
+    /* Same breathing room above the presets as between list rows. */
+    padding: var(--size-4-3, 12px) var(--size-4-3, 12px) var(--size-4-1, 4px);
+}
+
+.ntg-dedupe-methods button {
+    height: auto;
+    padding: 2px var(--size-4-2, 8px);
+    font-size: var(--font-ui-small);
+}
+
+.ntg-collect-modal.ntg-dedupe-picker .prompt-input-container {
+    padding: 0;
+}
+
+.ntg-collect-modal.ntg-dedupe-picker input.prompt-input {
+    height: 28px;
+    padding-block: 0;
+}
+
+.ntg-collect-modal.ntg-dedupe-picker .prompt-results {
+    padding-top: var(--size-4-1, 4px);
+}
+
+/* Window titles semibold; tab titles one step lighter (medium); group titles
+ * stay normal weight. */
+.ntg-dedupe-picker .ntg-grid-row:not(.ntg-dedupe-group-row) .ntg-scope-heading .ntg-desc-primary {
+    font-weight: var(--font-semibold, 600);
+}
+
+.ntg-dedupe-group-row .ntg-desc-primary {
+    font-weight: var(--font-normal, 400);
+}
+
+.ntg-dedupe-picker .ntg-scope-item-title {
+    font-weight: var(--font-medium, 500);
+}
+
+/* Rows outside the selection, and their tabs, recede. Pills keep full color
+ * because they state each tab's outcome. */
+.ntg-dedupe-unselected .ntg-desc-primary,
+.ntg-dedupe-unselected .ntg-scope-item-title,
+.ntg-dedupe-unselected .ntg-file-ext {
+    opacity: 0.55;
+}
+
+.ntg-dedupe-methods button[aria-pressed="true"] {
+    background-color: var(--interactive-accent);
+    color: var(--text-on-accent);
+}
+
+.ntg-dedupe-method-label {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small);
+}
+
+/* One painted layer per row: the outer suggestion item stays transparent so an
+ * indented inner row never shows a box inside a box. */
+.ntg-collect-modal.ntg-dedupe-picker .suggestion-item,
+.ntg-collect-modal.ntg-dedupe-picker .suggestion-item.is-selected,
+.ntg-collect-modal.ntg-dedupe-picker .suggestion-item.ntg-keyboard-current {
+    padding: 0;
+    background-color: transparent !important;
+}
+
+.ntg-dedupe-picker .ntg-grid-row {
+    padding-block: 3px;
+    border-radius: var(--radius-s, 4px);
+}
+
+/* Group checkboxes start where the window name starts: checkbox + badge
+ * columns, less the 2px that centres the 14px box in its 18px column. */
+.ntg-dedupe-picker .suggestion-item .ntg-dedupe-group-row {
+    margin-inline-start: 56px;
+    width: calc(100% - 56px);
+}
+
+.ntg-dedupe-group-row .ntg-col-badge {
+    display: none;
+}
+
+.ntg-dedupe-current-group .ntg-col-checkbox {
+    position: relative;
+}
+
+.ntg-dedupe-current-group .ntg-col-checkbox::before {
+    content: "";
+    position: absolute;
+    inset-inline-start: -10px;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--interactive-accent);
+}
+
+.ntg-dedupe-picker .ntg-scope-heading {
+    gap: var(--size-4-1, 4px);
+}
+
+.ntg-dedupe-picker .ntg-dedupe-expand {
+    --commons-modal-button-focus-offset: -2px;
+    width: auto;
+    height: auto;
+    padding: 2px;
+    color: var(--icon-color, var(--text-muted));
+}
+
+.ntg-dedupe-picker .ntg-dedupe-expand svg {
+    width: 12px;
+    height: 12px;
+    transition: transform 100ms ease-in-out;
+}
+
+.ntg-dedupe-picker .ntg-dedupe-expand.is-collapsed svg {
+    transform: rotate(-90deg);
+}
+
+.ntg-dedupe-hidden-count {
+    color: var(--text-faint, var(--text-muted));
+    font-size: var(--font-ui-smaller);
+}
+
+.ntg-dedupe-picker .ntg-scope-items {
+    margin: 0;
+}
+
+.ntg-dedupe-picker .ntg-dedupe-tabs {
+    /* Window-level lists line up with tabs under group rows (checkbox column). */
+    flex-basis: calc(100% - 24px);
+    margin-inline-start: 24px;
+    font-size: var(--font-ui-small);
+}
+
+.ntg-dedupe-picker .ntg-dedupe-group-row .ntg-dedupe-tabs {
+    flex-basis: 100%;
+    margin-inline-start: 0;
+}
+
+.ntg-dedupe-disabled .ntg-col-checkbox {
+    opacity: 0.4;
+}
+
+.ntg-dedupe-pin {
+    display: inline-flex;
+    flex-shrink: 0;
+    color: var(--ntg-dedupe-keep-color);
+}
+
+.ntg-dedupe-pin svg {
+    width: 14px;
+    height: 14px;
+}
+
+.ntg-dedupe-picker .ntg-scope-item-pending .ntg-scope-item-action {
+    color: color-mix(in srgb, var(--ntg-dedupe-close-color) 60%, var(--text-muted));
+    background-color: color-mix(in srgb, var(--ntg-dedupe-close-color) 5%, transparent);
+    border-style: dashed;
+}
+
 /* Shared two-column layout for navigation completion rows. */
 .suggestion-item .ntg-nav-row {
     display: flex;
