@@ -59,9 +59,9 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: var(--size-4-2, 8px);
+    gap: 16px;
     /* Same breathing room above the presets as between list rows. */
-    padding: var(--size-4-3, 12px) var(--size-4-3, 12px) var(--size-4-1, 4px);
+    padding: var(--size-4-3, 12px) var(--size-4-3, 12px) var(--size-4-2, 8px);
 }
 
 .ntg-dedupe-methods button {
@@ -154,7 +154,6 @@
 }
 
 .ntg-dedupe-picker .ntg-dedupe-expand {
-    --commons-modal-button-focus-offset: -2px;
     width: auto;
     height: auto;
     padding: 2px;
@@ -589,19 +588,20 @@ body.theme-dark {
 /* Section 3 & 5: Persistent bottom action toolbar */
 .collect-tabs-action-toolbar {
     display: flex;
+    flex-wrap: wrap;
     justify-content: space-between;
     align-items: center;
     padding: 8px 12px;
     border-top: 1px solid var(--background-modifier-border, rgba(255, 255, 255, 0.1));
     box-sizing: border-box;
-    gap: 8px;
+    gap: 16px;
 }
 
 .collect-tabs-action-toolbar .ntg-toolbar-left,
 .collect-tabs-action-toolbar .ntg-toolbar-right {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 16px;
 }
 
 .collect-tabs-action-toolbar button {
@@ -981,10 +981,6 @@ body:has(.workspace-tabs.mod-top-left-space.ntg-dedupe-close-group) .titlebar-bu
         padding-top: 3px;
         padding-bottom: 3px;
         font-size: var(--font-ui-smaller);
-    }
-
-    .ntg-picker .collect-tabs-action-toolbar {
-        padding: 4px 8px;
     }
 
     .ntg-picker .ntg-picker-summary {
