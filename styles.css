@@ -66,8 +66,20 @@
 
 .ntg-dedupe-methods button {
     height: auto;
+    min-width: 0;
     padding: 2px var(--size-4-2, 8px);
     font-size: var(--font-ui-small);
+    white-space: normal;
+}
+
+.ntg-dedupe-method-count {
+    font-weight: var(--font-normal, 400);
+}
+
+.ntg-dedupe-picker .ntg-picker-summary {
+    color: var(--text-normal);
+    font-size: var(--font-ui-small);
+    font-weight: var(--font-medium, 500);
 }
 
 .ntg-collect-modal.ntg-dedupe-picker .prompt-input-container {
@@ -83,18 +95,17 @@
     padding-top: var(--size-4-1, 4px);
 }
 
-/* Window titles semibold; tab titles one step lighter (medium); group titles
- * stay normal weight. */
+/* Keep the hierarchy readable without shrinking group headings below UI text. */
 .ntg-dedupe-picker .ntg-grid-row:not(.ntg-dedupe-group-row) .ntg-scope-heading .ntg-desc-primary {
     font-weight: var(--font-semibold, 600);
 }
 
-.ntg-dedupe-group-row .ntg-desc-primary {
-    font-weight: var(--font-normal, 400);
+.ntg-dedupe-picker .ntg-dedupe-group-row .ntg-desc-primary {
+    font-weight: var(--font-medium, 500);
 }
 
 .ntg-dedupe-picker .ntg-scope-item-title {
-    font-weight: var(--font-medium, 500);
+    font-weight: var(--font-normal, 400);
 }
 
 /* Rows outside the selection, and their tabs, recede. Pills keep full color
@@ -151,11 +162,20 @@
 
 .ntg-dedupe-picker .ntg-scope-heading {
     gap: var(--size-4-1, 4px);
+    flex-wrap: wrap;
+    padding-inline-end: 4px;
+}
+
+.ntg-dedupe-picker .ntg-col-content {
+    /* Titles still truncate individually; disclosure focus rings must not. */
+    overflow: visible;
 }
 
 .ntg-dedupe-picker .ntg-dedupe-expand {
+    flex-shrink: 0;
     width: auto;
     height: auto;
+    margin: 3px;
     padding: 2px;
     color: var(--icon-color, var(--text-muted));
 }
@@ -171,8 +191,8 @@
 }
 
 .ntg-dedupe-hidden-count {
-    color: var(--text-faint, var(--text-muted));
-    font-size: var(--font-ui-smaller);
+    color: var(--text-muted);
+    font-size: var(--font-ui-smaller, 12px);
 }
 
 .ntg-dedupe-picker .ntg-scope-items {
@@ -181,9 +201,18 @@
 
 .ntg-dedupe-picker .ntg-dedupe-tabs {
     /* Window-level lists line up with tabs under group rows (checkbox column). */
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
     flex-basis: calc(100% - 24px);
     margin-inline-start: 24px;
-    font-size: var(--font-ui-small);
+    font-size: var(--font-ui-smaller, 12px);
+}
+
+.ntg-dedupe-picker .ntg-scope-item-action {
+    font-size: 0.85em;
+    line-height: 1.2;
+    padding: 0 0.25em;
 }
 
 .ntg-dedupe-picker .ntg-dedupe-group-row .ntg-dedupe-tabs {

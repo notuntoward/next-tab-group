@@ -26,7 +26,7 @@ import { raiseWindow } from 'commons/os';
 import { applyModalAppearance } from 'commons/modal';
 import { applyFilePageColor } from 'commons/color';
 import { DedupeTabsModal, type DedupeWindow } from './src/ui/dedupe-tabs-modal';
-import { isPinned, planDeduplication, type DedupePlan } from './src/utils/dedupe';
+import { affectedSurvivors, isPinned, planDeduplication, type DedupePlan } from './src/utils/dedupe';
 
 export { ringOrder, windowScreenRect, cyclicNeighbor, neighborInTabStrip };
 export type { Rect };
@@ -1921,7 +1921,7 @@ export default class NextTabGroupPlugin extends Plugin {
             }
         }
         if (this.settings.highlightDedupeSurvivors) {
-            for (const leaf of plan?.survivors ?? []) {
+            for (const leaf of plan ? affectedSurvivors(plan) : []) {
                 targets.push({ el: kit.getTabHeaderEl(leaf), cls: 'ntg-dedupe-keep' });
             }
         }

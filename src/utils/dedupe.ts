@@ -15,6 +15,11 @@ export function isPinned(leaf: WorkspaceLeaf): boolean {
     return leaf.getViewState().pinned === true;
 }
 
+export function affectedSurvivors(plan: Pick<DedupePlan, 'toRemove' | 'survivors'>): WorkspaceLeaf[] {
+    const affected = new Set(plan.toRemove.map(getLeafFileKey));
+    return plan.survivors.filter((leaf) => affected.has(getLeafFileKey(leaf)));
+}
+
 /** Unselected pins still protect their note; other unselected tabs never close. */
 export function planDeduplication(
     universe: WorkspaceLeaf[],

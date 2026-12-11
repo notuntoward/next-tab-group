@@ -6,7 +6,7 @@ import type { WindowInfo } from '../../main';
 import { CollectTabsModal, type CollectChoice, type ScopeChoice } from './collect-tabs-modal';
 import { appendFileExtensionTag } from '../utils/dom';
 import { matchParts, type SearchPart } from '../utils/search';
-import { isPinned, type DedupePlan } from '../utils/dedupe';
+import { affectedSurvivors, isPinned, type DedupePlan } from '../utils/dedupe';
 
 export interface DedupeGroup {
     id: string;
@@ -187,10 +187,12 @@ export class DedupeTabsModal extends CollectTabsModal {
             ['all', 'Deduplicate all windows', 'Alt+2'],
         ] as const) {
             const expectedPlan = this.options.plan(new Set(this.groupsForPreset(preset).flatMap((group) => group.leaves)));
+            const count = expectedPlan.toRemove.length;
             const button = this.methodsEl.createEl('button', {
                 cls: 'mod-cta ntg-btn',
                 text, attr: { type: 'button', title: `${shortcut}: select scope for preview` },
             });
+            button.createSpan({ cls: 'ntg-dedupe-method-count', text: ` · Close ${count} tab${count === 1 ? '' : 's'}` });
             button.addEventListener('click', () => {
                 this.setPreset(preset);
                 this.executeCollection(expectedPlan);
@@ -328,7 +330,11 @@ export class DedupeTabsModal extends CollectTabsModal {
             attr: { type: 'button', 'aria-expanded': String(open), 'aria-label': tip, title: tip },
         });
         setIcon(expand, 'right-triangle');
-        if (!open) heading.createSpan({ cls: 'ntg-dedupe-hidden-count', text: String(leaves.length), attr: { title: tip } });
+        if (!open) heading.createSpan({
+            cls: 'ntg-dedupe-hidden-count',
+            text: `${leaves.length} duplicate tab${leaves.length === 1 ? '' : 's'}`,
+            attr: { title: tip },
+        });
         expand.addEventListener('click', (event) => {
             event.stopPropagation();
             this.expanded.set(row.id, !open);
@@ -343,6 +349,7 @@ export class DedupeTabsModal extends CollectTabsModal {
         const list = content.createDiv({ cls: 'ntg-scope-items ntg-dedupe-tabs' });
         list.dataset.pickerIgnoreToggle = '';
         list.addEventListener('click', (event) => event.stopPropagation());
+        const markedSurvivors = new Set(affectedSurvivors(this.currentPlan));
         for (const leaf of leaves) {
             const state = this.currentPlan.states.get(leaf)!;
             const line = list.createDiv({
@@ -350,7 +357,9 @@ export class DedupeTabsModal extends CollectTabsModal {
             });
             line.title = leaf.getDisplayText();
             line.dataset.state = state;
-            line.createSpan({ cls: 'ntg-scope-item-action', text: state === 'keep' ? 'KEEP' : 'CLOSE' });
+            if (state !== 'keep' || markedSurvivors.has(leaf)) {
+                line.createSpan({ cls: 'ntg-scope-item-action', text: state === 'keep' ? 'KEEP' : 'CLOSE' });
+            }
             if (isPinned(leaf)) {
                 const pin = line.createSpan({ cls: 'ntg-dedupe-pin' });
                 pin.title = 'Pinned tab: always kept';
