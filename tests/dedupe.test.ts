@@ -177,7 +177,7 @@ describe('deduplication commands and picker', () => {
         expect(results.querySelectorAll('.ntg-scope-item')).toHaveLength(4);
     });
 
-    it('puts presets under the title and uses an icon-only disclosure and muted counts', async () => {
+    it('puts scope actions under the title and uses an icon-only disclosure and muted counts', async () => {
         layout();
         await plugin.runDedupeTabs();
         modal!.onOpen();
@@ -373,7 +373,7 @@ describe('deduplication commands and picker', () => {
         expect(modal!.getPlan().toRemove).toEqual([]);
     });
 
-    it('starts with the filter focused so Enter deduplicates immediately', async () => {
+    it('starts on the group action and tabs through the all-windows action to the filter', async () => {
         const { duplicate } = layout();
         vi.mocked(CollectTabsModal.prototype.open).mockRestore();
         const realOpen = CollectTabsModal.prototype.open;
@@ -382,16 +382,30 @@ describe('deduplication commands and picker', () => {
             realOpen.call(this);
         });
         const baseOpen = SuggestModal.prototype.open;
-        // Obsidian focuses the first focusable modal control once the modal opens.
+        // Model the host assigning focus before the picker's open() finishes.
         vi.spyOn(SuggestModal.prototype, 'open').mockImplementation(function (this: SuggestModal<unknown>) {
             baseOpen.call(this);
-            this.modalEl.querySelector<HTMLElement>('button')?.focus();
+            this.inputEl.focus();
         });
         await plugin.runDedupeTabs();
         const opened = modal!;
+        const [groupAction, allAction] = opened.getFocusableControls();
+        expect(document.activeElement, 'initial focus should be the group action').toBe(groupAction);
+        const tab = (shiftKey = false) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Tab', shiftKey, bubbles: true, cancelable: true,
+        }));
+        tab();
+        expect(document.activeElement).toBe(allAction);
+        tab();
         expect(document.activeElement).toBe(opened.inputEl);
+        tab(true);
+        expect(document.activeElement).toBe(allAction);
+        tab(true);
+        expect(document.activeElement).toBe(groupAction);
+        expect(duplicate.detached).toBe(false);
         const enter = opened.scope.registrations.find((entry) => entry.key === 'Enter');
-        expect(enter?.func(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))).toBe(false);
+        expect(enter?.func(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))).toBe(true);
+        groupAction.click();
         expect(duplicate.detached).toBe(true);
     });
 
@@ -423,6 +437,41 @@ describe('deduplication commands and picker', () => {
         expect(duplicate.detached).toBe(true);
     });
 
+    it.each(['current', 'all'] as const)('executes the %s scope action instead of the custom selection', async (scope) => {
+        const { keep, duplicate, cross, remote } = layout();
+        pin(keep);
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        picker.clearSelection();
+        picker.toggleRow(picker.getSuggestions('')[2]);
+        const action = picker.getFocusableControls()[scope === 'current' ? 0 : 1];
+        action.focus();
+        expect([keep, duplicate, cross, remote].every((tab) => !tab.detached)).toBe(true);
+        // jsdom does not synthesize native button clicks from Enter/Space.
+        action.click();
+        expect(duplicate.detached, 'scope action should close duplicates immediately').toBe(true);
+        expect(cross.detached).toBe(scope === 'all');
+        expect(keep.detached).toBe(false);
+        expect(remote.detached).toBe(scope === 'all');
+    });
+
+    it('refreshes a stale scope action without closing tabs until confirmed again', async () => {
+        const { keep, duplicate, cross, remote } = layout();
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        remote.detach();
+        picker.getFocusableControls()[1].click();
+        expect([keep, duplicate, cross].every((tab) => !tab.detached)).toBe(true);
+        expect(MockNotice.notices.at(-1)?.message ?? '').toContain('Review the updated preview');
+        picker.getFocusableControls()[1].click();
+        expect(duplicate.detached && cross.detached).toBe(true);
+        expect(keep.detached).toBe(false);
+    });
+
     it('uses the owner document in a pop-out and keeps Space, presets and Tab navigation usable', async () => {
         layout();
         await plugin.runDedupeTabs();
@@ -442,8 +491,8 @@ describe('deduplication commands and picker', () => {
             picker.modalEl.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
             expect(picker.getSuggestions('')[1].checked).toBe(true);
             const controls = picker.getFocusableControls();
-            expect(controls[0].textContent).toBe('This tab group');
-            expect(controls[1].textContent).toBe('All windows');
+            expect(controls[0].textContent).toBe('Deduplicate this group');
+            expect(controls[1].textContent).toBe('Deduplicate all windows');
             expect(controls.every((el) => el.ownerDocument === doc)).toBe(true);
             focused = controls[1];
             const enter = picker.scope.registrations.find((r) => r.key === 'Enter');

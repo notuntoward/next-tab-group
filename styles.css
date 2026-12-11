@@ -105,11 +105,6 @@
     opacity: 0.55;
 }
 
-.ntg-dedupe-methods button[aria-pressed="true"] {
-    background-color: var(--interactive-accent);
-    color: var(--text-on-accent);
-}
-
 .ntg-dedupe-method-label {
     color: var(--text-muted);
     font-size: var(--font-ui-small);
@@ -638,14 +633,16 @@ body.theme-dark {
 }
 
 /* Primary button: Collect */
-.collect-tabs-action-toolbar button.mod-cta {
+.collect-tabs-action-toolbar button.mod-cta,
+.ntg-dedupe-methods button.mod-cta {
     background-color: var(--interactive-accent, #7c3aed);
     color: var(--text-on-accent, #ffffff);
     border: 1px solid var(--interactive-accent, #7c3aed);
     font-weight: var(--font-semibold, 600);
 }
 
-.collect-tabs-action-toolbar button.mod-cta:hover {
+.collect-tabs-action-toolbar button.mod-cta:hover,
+.ntg-dedupe-methods button.mod-cta:hover {
     background-color: var(--interactive-accent-hover, #6d28d9);
 }
 

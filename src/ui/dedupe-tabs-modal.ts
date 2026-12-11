@@ -149,17 +149,23 @@ export class DedupeTabsModal extends CollectTabsModal {
         return group.leaves.some((leaf) => this.currentPlan.states.has(leaf) && !isPinned(leaf));
     }
 
+    private groupsForPreset(preset: 'current' | 'all'): DedupeGroup[] {
+        return this.options.windows.flatMap(({ groups }) => groups)
+            .filter((group) => (preset === 'all' || group.current) && this.canSelect(group));
+    }
+
     public setPreset(preset: 'current' | 'all'): void {
         this.preset = preset;
         this.selectedGroups.clear();
-        for (const { groups } of this.options.windows) {
-            for (const group of groups) {
-                if ((preset === 'all' || group.current) && this.canSelect(group)) this.selectedGroups.add(group);
-            }
-        }
+        for (const group of this.groupsForPreset(preset)) this.selectedGroups.add(group);
         this.expanded.clear();
         this.refresh();
         this.inputEl.focus();
+    }
+
+    override open(): void {
+        super.open();
+        this.getFocusableControls()[0]?.focus();
     }
 
     override onOpen(): void {
@@ -177,12 +183,18 @@ export class DedupeTabsModal extends CollectTabsModal {
         if (!this.methodsEl) return;
         this.methodsEl.empty();
         for (const [preset, text, shortcut] of [
-            ['current', 'This tab group', 'Alt+1'], ['all', 'All windows', 'Alt+2'],
+            ['current', 'Deduplicate this group', 'Alt+1'],
+            ['all', 'Deduplicate all windows', 'Alt+2'],
         ] as const) {
+            const expectedPlan = this.options.plan(new Set(this.groupsForPreset(preset).flatMap((group) => group.leaves)));
             const button = this.methodsEl.createEl('button', {
-                text, attr: { type: 'button', 'aria-pressed': String(this.preset === preset), title: shortcut },
+                cls: 'mod-cta ntg-btn',
+                text, attr: { type: 'button', title: `${shortcut}: select scope for preview` },
             });
-            button.addEventListener('click', () => { this.setPreset(preset); this.inputEl.focus(); });
+            button.addEventListener('click', () => {
+                this.setPreset(preset);
+                this.executeCollection(expectedPlan);
+            });
         }
         this.methodsEl.createSpan({
             cls: 'ntg-dedupe-method-label',
@@ -260,9 +272,9 @@ export class DedupeTabsModal extends CollectTabsModal {
         this.inputEl.focus();
     }
 
-    override executeCollection(): void {
+    override executeCollection(expectedPlan: DedupePlan = this.currentPlan): void {
         const fresh = this.options.plan(new Set(this.selectedLeaves()));
-        const previous = new Set(this.currentPlan.toRemove);
+        const previous = new Set(expectedPlan.toRemove);
         if (fresh.toRemove.length !== previous.size || fresh.toRemove.some((leaf) => !previous.has(leaf))) {
             this.refresh();
             new Notice('Tabs changed while the picker was open. Review the updated preview before deduplicating.');

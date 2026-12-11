@@ -123,10 +123,12 @@ Use this when you need to reorient your workspace layout for better screen utili
 
 Closes duplicate tabs that point to the same file. Only file-backed tabs are considered; utility views such as the graph and Settings are ignored. **Pinned tabs never close**, including pinned copies outside the checked groups. All pinned copies survive; otherwise one representative survives among the selected copies.
 
-- **This tab group** is the default preset (also **Alt+1**). If the current group has nothing to close, the picker opens with **All windows** selected instead, so Enter always acts.
-- **All windows** selects every displayed, selectable group (**Alt+2**).
-- Window checkboxes select their displayed groups. Individual groups can then be unchecked; a mixed window shows a partially checked box and the preset reads **Custom selection**.
-- From the filter, **Space** toggles the highlighted window or group, and **Enter** deduplicates only the checked groups. **Tab / Shift+Tab** move focus without changing the selection; **Enter** on a button activates that button, including presets, disclosure buttons and Cancel. **Left / Right** move between windows when enabled.
+- The current tab group is selected by default. If it has nothing selectable, the picker starts with all windows selected instead.
+- **Deduplicate this group** and **Deduplicate all windows** immediately select and deduplicate their named scope, replacing any custom selection. Click, **Enter**, and **Space** activate these buttons.
+- Focus starts on **Deduplicate this group**. **Tab** moves to **Deduplicate all windows**, then to the filter; **Shift+Tab** reverses that order.
+- For a preview without executing, **Alt+1** selects this tab group and **Alt+2** selects every displayed, selectable group.
+- Window checkboxes select their displayed groups. Individual groups can then be unchecked; a mixed window shows a partially checked box and the scope label reads **Custom selection**. The bottom **Deduplicate** button acts on this checked selection.
+- From the filter, **Space** toggles the highlighted window or group, and **Enter** deduplicates only the checked groups. **Tab / Shift+Tab** move focus without changing the selection; **Enter** on a button activates that button, including the scope actions, disclosure buttons and Cancel. **Left / Right** move between windows when enabled.
 
 The list is based on duplicates across **all** windows and does not change when checkboxes change. Every window remains visible, including windows with nothing deletable. Groups containing duplicates and the current group appear beneath their window. The current window comes first, other windows follow their session numbers, and groups follow spatial ring order with the current group first. A dot marks the current group. A lone displayed group's heading is omitted; its window checkbox stands in for it, with tab indentation aligned to the other windows' tab columns.
 
