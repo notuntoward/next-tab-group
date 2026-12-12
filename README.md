@@ -135,6 +135,8 @@ Each duplicate tab appears once under its actual group: solid red **CLOSE** mean
 
 Workspace marks mirror the pills: red-filled tab headers and solid group rims for closes, lighter red titles and dashed rims for untouched duplicates, and green-tinted tab headers with green titles for **KEEP** copies when another copy closes. Pills, search results and workspace marks update immediately when the checked selection changes. Hover and keyboard navigation do not change the checked action. The scope buttons show their own close counts; the footer reports the checked selection's tabs to close, affected notes and all kept duplicate tabs, including excluded tabs. The picker backdrop stays clear.
 
+Under **Deduplicate tabs** in the plugin settings, **Show red bar beside CLOSE rows** is on by default. Turning it off hides only the bar in the picker; badges and workspace highlights are unchanged.
+
 Workspace layout changes refresh the preview immediately. If a changed deletion target is first detected when you confirm (for example, because a pin changed without a layout event), that confirmation only refreshes the preview; review it and confirm again.
 
 With no duplicates, the command shows a notice. It runs directly only when every duplicate is confined to the current group and **Always show deduplicate picker** is off. Duplicates elsewhere always open the picker, even when only one deletion action is possible.

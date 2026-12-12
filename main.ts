@@ -49,6 +49,7 @@ interface NextTabGroupSettings {
     highlightDedupeTabs: boolean;
     highlightDedupeGroups: boolean;
     highlightDedupeSurvivors: boolean;
+    showDedupeCloseBar: boolean;
     switchLeftRightNavigation: boolean;
 }
 
@@ -69,6 +70,7 @@ const DEFAULT_SETTINGS: NextTabGroupSettings = {
     highlightDedupeTabs: true,
     highlightDedupeGroups: true,
     highlightDedupeSurvivors: true,
+    showDedupeCloseBar: true,
     // When true, Left/Right (and Ctrl+B/Ctrl+F) in the tab pickers select the
     // tab beside the highlighted one in its tab strip, while the search box
     // is empty.
@@ -1844,7 +1846,7 @@ export default class NextTabGroupPlugin extends Plugin {
                     .sort((a, b) => Number(b === current) - Number(a === current))
                     .map((group) => ({
                         id: `group:${this.getLeafId(group.representative)}`,
-                        label: group.label,
+                        label: `${this.getTabGroupLocation(group)} · showing ${group.representative.getDisplayText() || 'Untitled tab'}`,
                         leaves: group.leaves,
                         current: group === current,
                     })),
@@ -1872,6 +1874,7 @@ export default class NextTabGroupPlugin extends Plugin {
         }
         new DedupeTabsModal(this.app, {
             windows: snapshot.windows,
+            showCloseBar: this.settings.showDedupeCloseBar,
             plan,
             refresh: () => {
                 snapshot = buildSnapshot();
@@ -2582,6 +2585,14 @@ export class NextTabGroupSettingTab extends PluginSettingTab {
                         control: {
                             type: 'toggle',
                             key: 'alwaysShowDedupePicker',
+                        },
+                    },
+                    {
+                        name: 'Show red bar beside CLOSE rows',
+                        desc: 'Mark tabs that will close with a thin red bar in the deduplicate picker. Does not change badges or workspace tab highlights.',
+                        control: {
+                            type: 'toggle',
+                            key: 'showDedupeCloseBar',
                         },
                     },
                 ],

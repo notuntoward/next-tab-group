@@ -22,7 +22,7 @@ export interface DedupeWindow {
 }
 
 export function distinguishGroupLabels(groups: DedupeGroup[]): string[] {
-    const bases = groups.map((group) => group.label.replace(/ · \d+ tabs?$/, ''));
+    const bases = groups.map((group) => group.label);
     const totals = new Map<string, number>();
     for (const base of bases) totals.set(base, (totals.get(base) ?? 0) + 1);
     const seen = new Map<string, number>();
@@ -46,6 +46,7 @@ interface DedupeRow extends ScopeChoice {
 
 export interface DedupeModalOptions {
     windows: DedupeWindow[];
+    showCloseBar: boolean;
     plan: (selected: ReadonlySet<WorkspaceLeaf>) => DedupePlan;
     refresh?: () => DedupeWorkspaceSnapshot;
     summary: (plan: DedupePlan) => string;
@@ -95,7 +96,7 @@ function buildDedupeRows(windows: DedupeWindow[], plan: DedupePlan): DedupeRow[]
                 rows.push({
                     kind: 'scope', id: group.id, level: 'group', groups: [group], displayGroups: [group],
                     windowInfo: info,
-                    label: defaultLabels[defaultGroups.indexOf(group)] ?? group.label.replace(/ · \d+ tabs?$/, ''),
+                    label: defaultLabels[defaultGroups.indexOf(group)] ?? group.label,
                     detail: plural(group.leaves.length, 'tab'), badge: '',
                     checked: false, isCurrentPosition: group.current,
                     currentPositionLabel: 'current tab group',
@@ -355,6 +356,8 @@ export class DedupeTabsModal extends CollectTabsModal {
         button.className = `ntg-dedupe-scope${stop === 'custom' ? ' ntg-dedupe-scope-custom' : ''}`;
         button.dataset.scope = stop;
         button.setAttribute('role', 'radio');
+        const enter = button.createSpan({ cls: 'ntg-dedupe-scope-enter', attr: { 'aria-hidden': 'true' } });
+        setIcon(enter, 'corner-down-left');
         button.createSpan({ cls: 'ntg-dedupe-scope-label', text: label });
         button.createSpan({ cls: 'ntg-dedupe-method-count' });
         if (stop !== 'custom') button.createSpan({ cls: 'ntg-dedupe-scope-same' });
@@ -396,6 +399,7 @@ export class DedupeTabsModal extends CollectTabsModal {
             button.setAttribute('aria-checked', String(selected));
             button.classList.toggle('is-selected', selected);
             button.classList.toggle('is-empty', count === 0);
+            button.classList.toggle('is-actionable', selected && count > 0);
             button.querySelector('.ntg-dedupe-method-count')!.textContent = String(count);
             button.querySelector('.ntg-dedupe-scope-same')!.textContent = sameAs ? '= same' : '';
             button.title = `Alt+${SCOPES.find((entry) => entry.scope === scope)!.key}${sameAs ? `. Same closing tabs as ${sameAs.label}.` : ''}`;
@@ -411,6 +415,7 @@ export class DedupeTabsModal extends CollectTabsModal {
                 custom.setAttribute('aria-checked', String(this.preset === 'custom'));
                 custom.classList.toggle('is-selected', this.preset === 'custom');
                 custom.classList.toggle('is-empty', count === 0);
+                custom.classList.toggle('is-actionable', this.preset === 'custom' && count > 0);
                 custom.querySelector('.ntg-dedupe-method-count')!.textContent = String(count);
                 custom.setAttribute('aria-label', `Custom selection: close ${count} tab${count === 1 ? '' : 's'}`);
             }
@@ -662,6 +667,7 @@ export class DedupeTabsModal extends CollectTabsModal {
             const line = list.createDiv({
                 cls: `ntg-scope-item ntg-scope-item-${displayState === 'keep' ? 'keep' : state ? 'close' : 'neutral'}${displayState === 'could-close' ? ' ntg-dedupe-stays ntg-scope-item-pending' : ''}${hit ? ' ntg-dedupe-search-hit' : ''}`,
             });
+            line.classList.toggle('ntg-dedupe-close-bar', this.options.showCloseBar && displayState === 'close');
             line.title = leaf.getDisplayText();
             if (state) line.dataset.state = state;
             if (state) {

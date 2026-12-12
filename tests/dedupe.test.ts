@@ -24,16 +24,16 @@ const pin = (leaf: MockWorkspaceLeaf) => {
 describe('deduplication commands and picker', () => {
     it('numbers only duplicate group labels in their display order', () => {
         const groups = [
-            { id: 'a', label: 'Current group — Same note · 1 tab', leaves: [], current: true },
-            { id: 'b', label: 'Right group — Same note · 1 tab', leaves: [], current: false },
-            { id: 'c', label: 'Right group — Same note · 1 tab', leaves: [], current: false },
-            { id: 'd', label: 'Left group — Other note · 2 tabs', leaves: [], current: false },
+            { id: 'a', label: 'Current group · showing Same note', leaves: [], current: true },
+            { id: 'b', label: 'Right group · showing Same note', leaves: [], current: false },
+            { id: 'c', label: 'Right group · showing Same note', leaves: [], current: false },
+            { id: 'd', label: 'Left group · showing Other note · 2 tabs', leaves: [], current: false },
         ] satisfies DedupeGroup[];
         expect(distinguishGroupLabels(groups)).toEqual([
-            'Current group — Same note',
-            'Right group — Same note (group 1)',
-            'Right group — Same note (group 2)',
-            'Left group — Other note',
+            'Current group · showing Same note',
+            'Right group · showing Same note (group 1)',
+            'Right group · showing Same note (group 2)',
+            'Left group · showing Other note · 2 tabs',
         ]);
     });
 
@@ -94,6 +94,29 @@ describe('deduplication commands and picker', () => {
         }
         return picker.resultContainerEl;
     }
+
+    it.each([undefined, false])('only marks CLOSE rows, and honors a saved red bar preference of %s', async (saved) => {
+        vi.spyOn(plugin, 'loadData').mockResolvedValue(saved === undefined ? {} : { showDedupeCloseBar: saved });
+        await plugin.onload();
+        try {
+            const { duplicate } = layout();
+            const header = document.createElement('div');
+            Object.assign(duplicate, { tabHeaderEl: header });
+            document.body.append(header);
+            await plugin.runDedupeTabs();
+            modal!.inputEl.value = 'Note-A';
+            const results = render();
+            modal!.syncTargetHighlight();
+
+            const pills = [...results.querySelectorAll('.ntg-scope-item-action')];
+            expect(pills.map((pill) => pill.textContent)).toEqual(['KEEP', 'CLOSE', 'DUPE', 'DUPE']);
+            expect(pills.filter((pill) => pill.closest('.ntg-dedupe-close-bar')).map((pill) => pill.textContent))
+                .toEqual(saved === false ? [] : ['CLOSE']);
+            expect(header.classList.contains('ntg-dedupe-close')).toBe(true);
+        } finally {
+            plugin.onunload();
+        }
+    });
 
     it('runs directly only when every duplicate is in the current group', async () => {
         const group = new MockWorkspaceParent(root);
@@ -222,7 +245,11 @@ describe('deduplication commands and picker', () => {
         const empty = modal!.modalEl.querySelector('[data-scope=group]')!;
         expect(empty.classList.contains('is-empty')).toBe(true);
         expect(empty.getAttribute('aria-label')).toBe('Current group: close 0 tabs');
+        const actionable = () => [...modal!.modalEl.querySelectorAll('[data-scope].is-actionable')]
+            .map((el) => el.getAttribute('data-scope'));
+        expect(actionable()).toEqual(['window']);
         modal!.setPreset('group');
+        expect(actionable()).toEqual([]);
         const results = render();
         expect(results.querySelector('.ntg-scope-item-action')?.textContent).toBe('DUPE');
         expect(counts()).toEqual(['0', '1', '1']);

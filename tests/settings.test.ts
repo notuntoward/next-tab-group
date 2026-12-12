@@ -39,7 +39,7 @@ describe('NextTabGroupSettingTab getSettingDefinitions', () => {
         const definitions = settingTab.getSettingDefinitions();
 
         const dedupeItems = definitions[0].items;
-        expect(dedupeItems).toHaveLength(1);
+        expect(dedupeItems).toHaveLength(2);
         expect(dedupeItems[0].control.key).toBe('alwaysShowDedupePicker');
         expect(dedupeItems[0].control.type).toBe('toggle');
 

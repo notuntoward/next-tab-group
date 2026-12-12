@@ -75,11 +75,11 @@
 }
 
 .ntg-dedupe-methods .ntg-dedupe-scope {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 5px;
     min-width: 0;
     height: 24px;
     margin: 0;
@@ -94,6 +94,12 @@
     cursor: pointer;
 }
 
+.ntg-dedupe-scope-label {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 .ntg-dedupe-methods .ntg-dedupe-scope:hover {
     color: var(--text-normal);
 }
@@ -104,18 +110,38 @@
 
 .ntg-dedupe-methods .ntg-dedupe-scope.is-selected {
     background: var(--interactive-normal, var(--background-primary));
-    box-shadow: var(--input-shadow, 0 0 0 1px var(--background-modifier-border));
+    box-shadow: 0 0 0 1.5px var(--interactive-accent);
     color: var(--text-normal);
     font-weight: var(--font-medium, 500);
 }
 
+/* The slot is reserved on every segment so labels never shift; the glyph shows
+ * only where Enter will actually close tabs. */
+.ntg-dedupe-scope-enter {
+    display: inline-flex;
+    flex: 0 0 auto;
+    color: var(--interactive-accent);
+    visibility: hidden;
+}
+
+.ntg-dedupe-scope-enter .svg-icon {
+    width: 14px;
+    height: 14px;
+    stroke-width: 2.25px;
+}
+
+.ntg-dedupe-scope.is-actionable .ntg-dedupe-scope-enter {
+    visibility: visible;
+}
+
 .ntg-dedupe-methods .ntg-dedupe-scope:focus-visible {
-    box-shadow: 0 0 0 2px var(--background-modifier-border-focus, var(--interactive-accent));
+    box-shadow: 0 0 0 2px var(--interactive-accent);
     position: relative;
     z-index: 1;
 }
 
 .ntg-dedupe-method-count {
+    flex: 0 0 auto;
     min-width: 1.4em;
     padding: 0 5px;
     border-radius: var(--radius-s, 4px);
@@ -124,6 +150,7 @@
     font-size: var(--font-ui-smaller);
     font-weight: var(--font-normal, 400);
     font-variant-numeric: tabular-nums;
+    text-align: center;
 }
 
 .ntg-dedupe-scope.is-empty .ntg-dedupe-scope-label,
@@ -136,9 +163,14 @@
 }
 
 .ntg-dedupe-scope-same {
+    flex: 0 0 auto;
     color: var(--text-faint, var(--text-muted));
     font-size: var(--font-ui-smaller);
     font-weight: var(--font-normal, 400);
+}
+
+.ntg-dedupe-scope-same:empty {
+    display: none;
 }
 
 .ntg-dedupe-methods .ntg-dedupe-scope-custom {
@@ -167,16 +199,18 @@
     padding-top: var(--size-4-1, 4px);
 }
 
-/* Keep the hierarchy readable without shrinking group headings below UI text. */
 .ntg-dedupe-picker .ntg-grid-row:not(.ntg-dedupe-group-row) .ntg-scope-heading .ntg-desc-primary {
-    font-weight: var(--font-semibold, 600);
-}
-
-.ntg-dedupe-picker .ntg-dedupe-group-row .ntg-desc-primary {
     font-weight: var(--font-medium, 500);
 }
 
+.ntg-dedupe-picker .ntg-dedupe-group-row .ntg-desc-primary {
+    color: var(--text-muted);
+    font-size: var(--font-ui-small, 13px);
+    font-weight: var(--font-normal, 400);
+}
+
 .ntg-dedupe-picker .ntg-scope-item-title {
+    font-size: var(--font-ui-small, 13px);
     font-weight: var(--font-normal, 400);
 }
 
@@ -282,15 +316,24 @@
     padding: 0 0.25em;
 }
 
+.ntg-dedupe-picker .ntg-scope-item {
+    border-inline-start: 2px solid transparent;
+    padding-inline-start: var(--size-4-1, 4px);
+}
+
+.ntg-dedupe-picker .ntg-dedupe-close-bar {
+    border-inline-start-color: color-mix(in srgb, var(--ntg-dedupe-close-color) 60%, transparent);
+}
+
 .ntg-dedupe-picker .ntg-dedupe-neutral-action {
     --ntg-dedupe-mark: var(--text-muted);
 }
 
 .ntg-dedupe-picker .ntg-dedupe-search-hit .suggestion-highlight {
-    font-weight: var(--font-bold, 700);
+    font-weight: inherit;
     text-decoration: underline;
     text-decoration-color: var(--text-accent, var(--interactive-accent));
-    text-decoration-thickness: 2px;
+    text-decoration-thickness: 1px;
     text-underline-offset: 2px;
 }
 
