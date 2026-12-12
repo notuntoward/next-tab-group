@@ -57,23 +57,95 @@
 
 .ntg-dedupe-methods {
     display: flex;
-    flex-wrap: wrap;
     align-items: center;
-    gap: 16px;
-    /* Same breathing room above the presets as between list rows. */
+    gap: var(--size-4-2, 8px);
     padding: var(--size-4-3, 12px) var(--size-4-3, 12px) var(--size-4-2, 8px);
 }
 
-.ntg-dedupe-methods button {
-    height: auto;
+/* Scope bar: one recessed track, the selected segment raised like a native
+ * segmented control. The accent stays reserved for the Deduplicate button. */
+.ntg-dedupe-scopes {
+    flex: 1 1 auto;
+    display: flex;
+    gap: 2px;
     min-width: 0;
-    padding: 2px var(--size-4-2, 8px);
+    padding: 2px;
+    border-radius: var(--radius-m, 6px);
+    background: var(--background-modifier-form-field, var(--background-secondary));
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope {
+    flex: 1 1 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    min-width: 0;
+    height: 24px;
+    margin: 0;
+    padding: 0 var(--size-4-2, 8px);
+    border: none;
+    border-radius: var(--radius-s, 4px);
+    background: transparent;
+    box-shadow: none;
+    color: var(--text-muted);
     font-size: var(--font-ui-small);
-    white-space: normal;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope:hover {
+    color: var(--text-normal);
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope[hidden] {
+    display: none;
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope.is-selected {
+    background: var(--interactive-normal, var(--background-primary));
+    box-shadow: var(--input-shadow, 0 0 0 1px var(--background-modifier-border));
+    color: var(--text-normal);
+    font-weight: var(--font-medium, 500);
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope:focus-visible {
+    box-shadow: 0 0 0 2px var(--background-modifier-border-focus, var(--interactive-accent));
+    position: relative;
+    z-index: 1;
 }
 
 .ntg-dedupe-method-count {
+    min-width: 1.4em;
+    padding: 0 5px;
+    border-radius: var(--radius-s, 4px);
+    background: rgba(var(--color-red-rgb, 233, 49, 71), 0.16);
+    color: var(--text-normal);
+    font-size: var(--font-ui-smaller);
     font-weight: var(--font-normal, 400);
+    font-variant-numeric: tabular-nums;
+}
+
+.ntg-dedupe-scope.is-empty .ntg-dedupe-scope-label,
+.ntg-dedupe-scope.is-empty .ntg-dedupe-method-count {
+    opacity: 0.55;
+}
+
+.ntg-dedupe-scope.is-empty .ntg-dedupe-method-count {
+    background: var(--background-modifier-hover);
+}
+
+.ntg-dedupe-scope-same {
+    color: var(--text-faint, var(--text-muted));
+    font-size: var(--font-ui-smaller);
+    font-weight: var(--font-normal, 400);
+}
+
+.ntg-dedupe-methods .ntg-dedupe-scope-custom {
+    flex-grow: 0.8;
+    margin-inline-start: 4px;
+    border-inline-start: 1px dotted var(--background-modifier-border);
+    border-radius: 0 var(--radius-s, 4px) var(--radius-s, 4px) 0;
 }
 
 .ntg-dedupe-picker .ntg-picker-summary {
@@ -114,11 +186,6 @@
 .ntg-dedupe-unselected .ntg-scope-item-title,
 .ntg-dedupe-unselected .ntg-file-ext {
     opacity: 0.55;
-}
-
-.ntg-dedupe-method-label {
-    color: var(--text-muted);
-    font-size: var(--font-ui-small);
 }
 
 /* One painted layer per row: the outer suggestion item stays transparent so an
@@ -215,6 +282,22 @@
     padding: 0 0.25em;
 }
 
+.ntg-dedupe-picker .ntg-dedupe-neutral-action {
+    --ntg-dedupe-mark: var(--text-muted);
+}
+
+.ntg-dedupe-picker .ntg-dedupe-search-hit .suggestion-highlight {
+    font-weight: var(--font-bold, 700);
+    text-decoration: underline;
+    text-decoration-color: var(--text-accent, var(--interactive-accent));
+    text-decoration-thickness: 2px;
+    text-underline-offset: 2px;
+}
+
+.ntg-dedupe-unselected .ntg-dedupe-search-hit .ntg-scope-item-title {
+    opacity: 1;
+}
+
 .ntg-dedupe-picker .ntg-dedupe-group-row .ntg-dedupe-tabs {
     flex-basis: 100%;
     margin-inline-start: 0;
@@ -235,10 +318,14 @@
     height: 14px;
 }
 
-.ntg-dedupe-picker .ntg-scope-item-pending .ntg-scope-item-action {
+.ntg-dedupe-picker .ntg-scope-item.ntg-dedupe-stays .ntg-scope-item-action {
     color: color-mix(in srgb, var(--ntg-dedupe-close-color) 60%, var(--text-muted));
     background-color: color-mix(in srgb, var(--ntg-dedupe-close-color) 5%, transparent);
-    border-style: dashed;
+}
+
+.ntg-dedupe-picker .ntg-dedupe-only-action,
+.ntg-dedupe-picker .ntg-scope-item.ntg-dedupe-stays .ntg-scope-item-action {
+    border-color: transparent;
 }
 
 /* Shared two-column layout for navigation completion rows. */
@@ -662,16 +749,14 @@ body.theme-dark {
 }
 
 /* Primary button: Collect */
-.collect-tabs-action-toolbar button.mod-cta,
-.ntg-dedupe-methods button.mod-cta {
+.collect-tabs-action-toolbar button.mod-cta {
     background-color: var(--interactive-accent, #7c3aed);
     color: var(--text-on-accent, #ffffff);
     border: 1px solid var(--interactive-accent, #7c3aed);
     font-weight: var(--font-semibold, 600);
 }
 
-.collect-tabs-action-toolbar button.mod-cta:hover,
-.ntg-dedupe-methods button.mod-cta:hover {
+.collect-tabs-action-toolbar button.mod-cta:hover {
     background-color: var(--interactive-accent-hover, #6d28d9);
 }
 
@@ -839,28 +924,29 @@ body.theme-dark {
     border-radius: var(--radius-s, 4px);
 }
 
+.workspace-tab-header.ntg-dedupe-keep {
+    --ntg-dedupe-tab-fill: color-mix(in srgb, var(--ntg-dedupe-keep-color) var(--ntg-dedupe-tab-wash), var(--background-secondary));
+    --tab-background-active: var(--ntg-dedupe-tab-fill) !important;
+    --tab-background-hover: var(--ntg-dedupe-tab-fill) !important;
+    background-color: var(--ntg-dedupe-tab-fill) !important;
+    border-radius: var(--radius-s, 4px);
+}
+
 body.ntg-color-active-tab:is(.theme-light, .theme-dark) .workspace-tabs.mod-active .workspace-tab-header.is-active.ntg-dedupe-close {
     background-color: var(--ntg-dedupe-tab-fill) !important;
 }
 
-/* A preview is the solid mark without its fill: red title alone, hollow keep ring. */
+body.ntg-color-active-tab:is(.theme-light, .theme-dark) .workspace-tabs.mod-active .workspace-tab-header.is-active.ntg-dedupe-keep {
+    background-color: var(--ntg-dedupe-tab-fill) !important;
+}
+
+/* Preview tabs use a colored title without a filled background. */
 .workspace-tab-header:is(.ntg-dedupe-close, .ntg-dedupe-close-preview) .workspace-tab-header-inner-title {
     color: var(--ntg-dedupe-close-color);
 }
 
-.workspace-tab-header:is(.ntg-dedupe-keep, .ntg-dedupe-keep-preview) .workspace-tab-header-inner-title::before {
-    content: "";
-    display: inline-block;
-    width: 0.42em;
-    height: 0.42em;
-    margin-inline-end: 0.5em;
-    border: 1.5px solid var(--ntg-dedupe-keep-color);
-    border-radius: 50%;
-    vertical-align: 0.08em;
-}
-
-.workspace-tab-header.ntg-dedupe-keep .workspace-tab-header-inner-title::before {
-    background-color: var(--ntg-dedupe-keep-color);
+.workspace-tab-header:is(.ntg-dedupe-keep, .ntg-dedupe-keep-preview) .workspace-tab-header-inner-title {
+    color: var(--ntg-dedupe-keep-color);
 }
 
 .workspace-tabs:is(.ntg-dedupe-close-group, .ntg-dedupe-close-group-preview) {

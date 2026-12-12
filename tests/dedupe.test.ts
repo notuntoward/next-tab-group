@@ -7,7 +7,7 @@ import { planDeduplication } from '../src/utils/dedupe';
 import {
     MockApp, MockNotice, MockWorkspaceContainer, MockWorkspaceLeaf, MockWorkspaceParent,
 } from './mocks/obsidian';
-import { resetSessionWindowIndices } from 'commons/workspace';
+import { getLeafFileKey, resetSessionWindowIndices } from 'commons/workspace';
 import { setLastActive } from './helpers/recency';
 
 type TestPlugin = NextTabGroupPlugin & {
@@ -89,7 +89,7 @@ describe('deduplication commands and picker', () => {
     function render() {
         const picker = modal!;
         picker.resultContainerEl.replaceChildren();
-        for (const row of picker.getSuggestions('')) {
+        for (const row of picker.getSuggestions(picker.inputEl.value)) {
             picker.renderSuggestion(row, picker.resultContainerEl.createDiv({ cls: 'suggestion-item' }));
         }
         return picker.resultContainerEl;
@@ -177,7 +177,7 @@ describe('deduplication commands and picker', () => {
         expect(results.querySelectorAll('.ntg-scope-item')).toHaveLength(4);
     });
 
-    it('marks survivors only for notes with an actual close, including after changing scope', async () => {
+    it('marks modal survivors KEEP only for notes with an actual close, including after changing scope', async () => {
         const here = new MockWorkspaceParent(root);
         const other = new MockWorkspaceParent(root);
         const isolated = leaf('a', 'A.md', here, root);
@@ -193,7 +193,8 @@ describe('deduplication commands and picker', () => {
         const rowFor = (title: string) => [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')]
             .find((row) => row.title === title)!;
         modal!.syncTargetHighlight();
-        expect(rowFor(isolated.getDisplayText()).querySelector('.ntg-scope-item-action')).toBeNull();
+        expect(rowFor(isolated.getDisplayText()).querySelector('.ntg-scope-item-action')?.textContent).toBe('DUPE');
+        expect(rowFor(isolated.getDisplayText()).classList.contains('ntg-dedupe-stays')).toBe(true);
         expect(header.classList.contains('ntg-dedupe-keep')).toBe(false);
         expect([...results.querySelectorAll<HTMLElement>('[data-state=keep]')]
             .find((row) => row.title === kept.getDisplayText())?.querySelector('.ntg-scope-item-action')?.textContent).toBe('KEEP');
@@ -212,14 +213,20 @@ describe('deduplication commands and picker', () => {
         await plugin.runDedupeTabs();
         modal!.onOpen();
         const counts = () => [...modal!.modalEl.querySelectorAll('.ntg-dedupe-method-count')]
+            .filter((el) => el.closest('[data-scope]')?.getAttribute('data-scope') !== 'custom')
             .map((el) => el.textContent);
-        expect(counts()).toEqual([' · Close 0 tabs', ' · Close 1 tab']);
-        expect(modal!.modalEl.querySelector('.ntg-picker-summary')?.textContent).toContain('Will close 0 tabs');
-        const results = render();
-        expect(results.querySelector('.ntg-scope-item-action')).toBeNull();
-        modal!.setPreset('all');
-        expect(counts()).toEqual([' · Close 0 tabs', ' · Close 1 tab']);
+        // Nothing closes in this group, so the picker starts on the narrowest scope that does.
+        expect(modal!.getPreset()).toBe('window');
+        expect(counts()).toEqual(['0', '1', '1']);
         expect(modal!.modalEl.querySelector('.ntg-picker-summary')?.textContent).toContain('Will close 1 tab');
+        const empty = modal!.modalEl.querySelector('[data-scope=group]')!;
+        expect(empty.classList.contains('is-empty')).toBe(true);
+        expect(empty.getAttribute('aria-label')).toBe('Current group: close 0 tabs');
+        modal!.setPreset('group');
+        const results = render();
+        expect(results.querySelector('.ntg-scope-item-action')?.textContent).toBe('DUPE');
+        expect(counts()).toEqual(['0', '1', '1']);
+        expect(modal!.modalEl.querySelector('.ntg-picker-summary')?.textContent).toContain('Will close 0 tabs');
     });
 
     it('puts scope actions under the title and uses an icon-only disclosure and muted counts', async () => {
@@ -240,7 +247,8 @@ describe('deduplication commands and picker', () => {
             .map((count) => count.textContent);
         expect(hiddenCounts()).toEqual(['1 duplicate tab', '1 duplicate tab']);
         toggle.click();
-        expect(hiddenCounts()).toEqual(['2 duplicate tabs', '1 duplicate tab', '1 duplicate tab']);
+        expect(hiddenCounts()).toEqual(['1 duplicate tab', '1 duplicate tab', '1 duplicate tab']);
+        expect(results.querySelectorAll('.ntg-scope-item-keep .ntg-scope-item-action')).toHaveLength(1);
         results.querySelector<HTMLButtonElement>('.ntg-dedupe-expand')!.click();
         expect(hiddenCounts()).toEqual(['1 duplicate tab', '1 duplicate tab']);
         for (const heading of results.querySelectorAll('.ntg-scope-heading .ntg-desc-primary')) {
@@ -258,7 +266,7 @@ describe('deduplication commands and picker', () => {
         await plugin.runDedupeTabs();
         document.body.append(modal!.modalEl);
         const results = render();
-        for (let i = 0; i < 3; i++) modal!.setPreset('current');
+        for (let i = 0; i < 3; i++) modal!.setPreset('group');
         const row = modal!.getSuggestions('')[1];
         const outer = results.querySelectorAll<HTMLElement>('.suggestion-item')[1];
         outer.querySelector<HTMLElement>('.ntg-scope-item')!.click();
@@ -330,7 +338,8 @@ describe('deduplication commands and picker', () => {
         modal!.inputEl.value = 'A';
         const results = render();
         expect(results.querySelectorAll('.ntg-dedupe-pin')).toHaveLength(2);
-        expect(results.querySelectorAll('.ntg-scope-item-action')).toHaveLength(0);
+        expect([...results.querySelectorAll('.ntg-scope-item-action')].map((el) => el.textContent))
+            .toEqual(['DUPE', 'DUPE']);
         modal!.checkAll();
         expect(modal!.hasAnyChecked()).toBe(false);
         modal!.executeCollection();
@@ -341,13 +350,15 @@ describe('deduplication commands and picker', () => {
     it('rechecks pins and attachment before execution', async () => {
         const { keep, duplicate, cross, remote } = layout();
         await plugin.runDedupeTabs();
+        document.body.append(modal!.modalEl);
+        modal!.onOpen();
         modal!.checkAll();
         pin(duplicate);
         remote.detach();
         modal!.executeCollection();
         expect(duplicate.detached).toBe(false);
         expect(keep.detached || cross.detached).toBe(false);
-        expect(MockNotice.notices.at(-1)?.message).toContain('Review the updated preview');
+        expect(summary(modal!)).toContain('Tabs changed. Preview updated');
         modal!.executeCollection();
         expect(cross.detached).toBe(true);
     });
@@ -394,13 +405,18 @@ describe('deduplication commands and picker', () => {
         expect([...headers, ...groups].every((el) => el.className === '')).toBe(true);
     });
 
-    it('searches all tab titles, window identities and HERE, but never derived counts', async () => {
+    it('searches recognizable titles and identities additively, but never derived counts', async () => {
         layout();
         await plugin.runDedupeTabs();
-        expect(modal!.getSuggestions('zebra').map((row) => row.level)).toEqual(['window']);
-        expect(modal!.getSuggestions('here').every((row) => row.windowInfo.isCurrentWindow)).toBe(true);
-        expect(modal!.getSuggestions('tab groups')).toEqual([]);
-        expect(modal!.getSuggestions('a note').length).toBeGreaterThan(0);
+        const baseline = modal!.getSuggestions('');
+        for (const query of ['zebra', 'here', 'tab groups', 'a note']) {
+            expect(modal!.getSuggestions(query)).toEqual(baseline);
+        }
+        modal!.inputEl.value = 'tab groups';
+        expect(render().querySelectorAll('.ntg-dedupe-search-hit')).toHaveLength(0);
+        modal!.inputEl.value = 'a note';
+        expect(render().querySelectorAll('.ntg-dedupe-search-hit[data-state]')).toHaveLength(4);
+        modal!.inputEl.value = '';
         const windows = modal!.getSuggestions('').filter((row) => row.level === 'window');
         expect(modal!.windowNeighbor(windows[0], 1)).toBe(windows[1]);
         modal!.clearSelection();
@@ -418,6 +434,260 @@ describe('deduplication commands and picker', () => {
         expect(results.querySelectorAll('.ntg-scope-item-match')).toHaveLength(0);
     });
 
+    it('preserves baseline groups and files while search adds matches', async () => {
+        layout();
+        await plugin.runDedupeTabs();
+        let results = render();
+        results.querySelectorAll<HTMLButtonElement>('.ntg-dedupe-expand')[1].click();
+        const baselineRows = modal!.getSuggestions('').map((row) => row.id);
+        const baselineFiles = [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')].map((row) => row.title);
+        const before = modal!.getPlan().toRemove.slice();
+        for (const query of ['zebra', 'no matching title']) {
+            modal!.inputEl.value = query;
+            results = render();
+            expect(modal!.getSuggestions(query).map((row) => row.id)).toEqual(baselineRows);
+            expect([...results.querySelectorAll<HTMLElement>('.ntg-scope-item')].map((row) => row.title))
+                .toEqual(expect.arrayContaining(baselineFiles));
+            expect(results.querySelectorAll('.ntg-dedupe-search-hit')).toHaveLength(query === 'zebra' ? 1 : 0);
+            expect(modal!.getPlan().toRemove).toEqual(before);
+        }
+        modal!.inputEl.value = '';
+        results = render();
+        expect([...results.querySelectorAll<HTMLElement>('.ntg-scope-item')].map((row) => row.title)).toEqual(baselineFiles);
+    });
+
+    it('preserves inline baseline files when search adds a previously hidden group', async () => {
+        const here = new MockWorkspaceParent(root);
+        const hidden = new MockWorkspaceParent(root);
+        const current = leaf('a', 'Alpha.md', here, root);
+        const copy = leaf('b', 'Alpha.md', here, root);
+        const match = leaf('c', 'Needle.md', hidden, root);
+        setup([current, copy, match], current);
+        plugin.settings.alwaysShowDedupePicker = true;
+        await plugin.runDedupeTabs();
+        const baseline = modal!.getSuggestions('');
+        expect(baseline.map((row) => row.level)).toEqual(['window']);
+        modal!.inputEl.value = 'needle';
+        const results = render();
+        const windowRow = results.querySelector('.suggestion-item')!;
+        expect([...windowRow.querySelectorAll<HTMLElement>('.ntg-scope-item')].map((row) => row.title))
+            .toEqual([current.getDisplayText(), copy.getDisplayText()]);
+        expect(results.querySelectorAll('.ntg-scope-item')).toHaveLength(3);
+        expect(modal!.getSuggestions('needle')[0]).toBe(baseline[0]);
+        expect(modal!.getSuggestions('needle')[1].groups[0].leaves).toContain(asLeaf(match));
+        modal!.inputEl.value = '';
+        expect(modal!.getSuggestions('')).toEqual(baseline);
+    });
+
+    it.each([false, true])('keeps modal pills and workspace tab marks in agreement for every scope (pinned survivor: %s)', async (pinned) => {
+        const { keep, duplicate, cross, remote, unique } = layout();
+        vi.spyOn(unique, 'getDisplayText').mockReturnValue('Note-A unique');
+        if (pinned) pin(remote);
+        const tabs = [keep, duplicate, cross, remote, unique];
+        const headers = tabs.map((tab) => {
+            const el = document.createElement('div');
+            Object.assign(tab, { tabHeaderEl: el });
+            document.body.append(el);
+            return el;
+        });
+        await plugin.runDedupeTabs();
+        modal!.onOpen();
+        const scopeRows = modal!.getSuggestions('').filter((row) => row.level === 'group' || row.windowInfo.window === pop.win);
+        expect(scopeRows).toHaveLength(3);
+        for (let mask = 0; mask < 8; mask++) {
+            modal!.clearSelection();
+            scopeRows.forEach((row, i) => { if (mask & (1 << i)) modal!.toggleRow(row); });
+            let plan = modal!.getPlan();
+            let results = render();
+            // A closing file's kept copies must be shown even in a collapsed, unchecked group.
+            const kept = plan.survivors.filter((tab) =>
+                plan.toRemove.some((closing) => getLeafFileKey(closing) === getLeafFileKey(tab)));
+            expect(results.querySelectorAll('.ntg-scope-item-keep .ntg-scope-item-action')).toHaveLength(kept.length);
+            for (const button of results.querySelectorAll<HTMLButtonElement>('.ntg-dedupe-expand[aria-expanded=false]')) button.click();
+            modal!.syncTargetHighlight();
+            const assertAgreement = () => {
+                plan = modal!.getPlan();
+                const kept = plan.survivors.filter((tab) =>
+                    plan.toRemove.some((closing) => getLeafFileKey(closing) === getLeafFileKey(tab)));
+                const rows = [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')];
+                expect(rows).toHaveLength(modal!.inputEl.value ? 5 : 4);
+                expect(modal!.modalEl.querySelector('.ntg-picker-summary')?.textContent)
+                    .toContain(`Will close ${plan.toRemove.length} tab`);
+                for (const [i, tab] of tabs.entries()) {
+                    const row = rows[i];
+                    const closes = plan.toRemove.includes(asLeaf(tab));
+                    const keeps = kept.includes(asLeaf(tab));
+                    const duplicate = plan.states.has(asLeaf(tab));
+                    const expected = closes ? 'ntg-dedupe-close' : keeps ? 'ntg-dedupe-keep'
+                        : duplicate ? 'ntg-dedupe-close-preview' : '';
+                    expect(headers[i].className, `scope ${mask}: ${tab.id} workspace mark`).toBe(expected);
+                    if (!duplicate) {
+                        expect(row?.querySelector('.ntg-scope-item-action')?.textContent)
+                            .toBe(modal!.inputEl.value ? 'ONLY' : undefined);
+                        continue;
+                    }
+                    expect(row.dataset.state).toBe(plan.states.get(asLeaf(tab)));
+                    const pill = row.querySelector<HTMLElement>('.ntg-scope-item-action')!;
+                    expect(pill.textContent, `scope ${mask}: ${tab.id} pill`).toBe(keeps ? 'KEEP' : closes ? 'CLOSE' : 'DUPE');
+                    expect(row.classList.contains('ntg-scope-item-keep')).toBe(keeps);
+                    expect(row.classList.contains('ntg-dedupe-stays')).toBe(!closes && !keeps);
+                }
+            };
+            assertAgreement();
+            modal!.inputEl.value = 'note-a';
+            results = render();
+            assertAgreement();
+            // Click the rendered choices and inspect their live output without a test-side re-render.
+            for (const scope of scopeRows.filter((row) => !row.disabled)) {
+                const index = modal!.getSuggestions(modal!.inputEl.value).indexOf(scope);
+                results.querySelectorAll<HTMLElement>('.ntg-grid-row')[index].click();
+                assertAgreement();
+            }
+            modal!.setPreset('all');
+            assertAgreement();
+            modal!.setPreset('group');
+            assertAgreement();
+            modal!.clearSelection();
+            assertAgreement();
+            const beforeHover = modal!.getPlan().toRemove.slice();
+            modal!.setHighlightedIndex(0);
+            modal!.setHoveredRow(scopeRows[1]);
+            assertAgreement();
+            expect(modal!.getPlan().toRemove).toEqual(beforeHover);
+            modal!.inputEl.value = '';
+        }
+    });
+
+    it('shows unique search matches in their own previously hidden group', async () => {
+        const { keep } = layout();
+        const hidden = new MockWorkspaceParent(root);
+        const found = leaf('needle', 'Needle.md', hidden, root);
+        const other = leaf('other', 'Other.md', hidden, root);
+        app.workspace.allLeaves.push(found, other);
+        app.workspace.rootLeaves.push(found, other);
+        app.workspace.setActiveLeaf(keep);
+        await plugin.runDedupeTabs();
+        const initial = modal!.getSuggestions('').map((row) => row.id);
+        const before = modal!.getPlan().toRemove.slice();
+        modal!.inputEl.value = 'needle';
+        const rows = modal!.getSuggestions('needle');
+        expect(rows.some((row) => row.level === 'group' && row.groups[0].leaves.includes(asLeaf(found)))).toBe(true);
+        const results = render();
+        const hit = [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')]
+            .find((el) => el.title === found.getDisplayText())!;
+        expect(hit.querySelector('.ntg-scope-item-action')?.textContent).toBe('ONLY');
+        expect(hit.querySelector('.suggestion-highlight')?.textContent).toBe('Needle');
+        expect([...results.querySelectorAll<HTMLElement>('.ntg-scope-item')]
+            .some((el) => el.title === other.getDisplayText())).toBe(false);
+        expect(results.querySelector('.ntg-match-items')).toBeNull();
+        expect(modal!.getPlan().toRemove).toEqual(before);
+        modal!.inputEl.value = '';
+        expect(modal!.getSuggestions('').map((row) => row.id)).toEqual(initial);
+    });
+
+    it('marks each matching duplicate title while preserving its existing action', async () => {
+        layout();
+        await plugin.runDedupeTabs();
+        modal!.inputEl.value = 'note-a';
+        const results = render();
+        const hits = [...results.querySelectorAll<HTMLElement>('.ntg-dedupe-search-hit')];
+        expect(hits).toHaveLength(4);
+        expect(hits.every((el) => el.querySelector('.suggestion-highlight'))).toBe(true);
+        expect(hits.map((el) => el.querySelector('.ntg-scope-item-action')?.textContent))
+            .toEqual(['KEEP', 'CLOSE', 'DUPE', 'DUPE']);
+        expect(hits.filter((el) => el.dataset.state === 'close')).toHaveLength(1);
+        expect(hits.filter((el) => el.classList.contains('ntg-dedupe-stays'))).toHaveLength(2);
+    });
+
+    it('labels actual closes and surviving duplicates by the checked outcome', async () => {
+        const here = new MockWorkspaceParent(root);
+        const other = new MockWorkspaceParent(root);
+        const current = leaf('a', 'Morris.md', here, root);
+        const duplicate = leaf('b', 'Morris.md', other, root);
+        const unique = leaf('c', 'Morris unique.md', other, root);
+        setup([current, duplicate, unique], current);
+        await plugin.runDedupeTabs();
+        modal!.setPreset('group');
+        modal!.inputEl.value = 'morris';
+        const results = render();
+        expect(modal!.getPlan().toRemove).toHaveLength(0);
+        for (const state of ['keep', 'could-close']) {
+            const row = results.querySelector<HTMLElement>(`[data-state="${state}"]`)!;
+            const pill = row.querySelector<HTMLElement>('.ntg-scope-item-action')!;
+            expect(pill.textContent).toBe('DUPE');
+            expect(row.classList.contains('ntg-dedupe-stays')).toBe(true);
+            expect(pill.getAttribute('role')).toBe('img');
+            expect(pill.getAttribute('aria-label')).toContain('will stay open');
+        }
+        const uniqueRow = [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')]
+            .find((row) => row.title === unique.getDisplayText())!;
+        expect(uniqueRow.querySelector('.ntg-scope-item-action')?.textContent).toBe('ONLY');
+        modal!.setPreset('all');
+        const closing = results.querySelector<HTMLElement>('[data-state=close]')!;
+        expect(closing.querySelector('.ntg-scope-item-action')?.textContent).toBe('CLOSE');
+        expect(closing.classList.contains('ntg-dedupe-stays')).toBe(false);
+        expect(closing.querySelector('.ntg-scope-item-action')?.getAttribute('aria-label')).toContain('will close');
+        expect(results.querySelector('[data-state=keep] .ntg-scope-item-action')?.textContent).toBe('KEEP');
+        expect(results.querySelector('[data-state=keep]')?.classList.contains('ntg-scope-item-keep')).toBe(true);
+        expect(results.querySelector('[data-state=keep]')?.classList.contains('ntg-dedupe-stays')).toBe(false);
+        expect(modal!.getPlan().toRemove).toEqual([asLeaf(duplicate)]);
+    });
+
+    it('reveals only matching tabs in a collapsed group until its disclosure is opened', async () => {
+        const here = new MockWorkspaceParent(root);
+        const other = new MockWorkspaceParent(root);
+        const active = leaf('a', 'Alpha.md', here, root);
+        const beta = leaf('b', 'Beta.md', here, root);
+        const alphaOther = leaf('c', 'Alpha.md', other, root);
+        const betaOther = leaf('d', 'Beta.md', other, root);
+        const needle = leaf('e', 'Needle.md', other, root);
+        setup([active, beta, alphaOther, betaOther, needle], active);
+        await plugin.runDedupeTabs();
+        modal!.setPreset('group');
+        const before = modal!.selectedLeaves();
+        modal!.inputEl.value = 'needle';
+        const results = render();
+        expect(results.querySelectorAll('.ntg-scope-item')).toHaveLength(3);
+        expect(results.querySelector('.ntg-dedupe-hidden-count')?.textContent).toBe('2 duplicate tabs');
+        results.querySelector<HTMLButtonElement>('.ntg-dedupe-expand[aria-expanded=false]')!.click();
+        expect(results.querySelectorAll('.ntg-scope-item')).toHaveLength(5);
+        expect(results.querySelectorAll('.ntg-dedupe-search-hit')).toHaveLength(1);
+        expect(modal!.selectedLeaves()).toEqual(before);
+    });
+
+    it('labels matching non-file views without treating them as unique files', async () => {
+        const { graph } = layout();
+        await plugin.runDedupeTabs();
+        modal!.inputEl.value = 'untitled';
+        const results = render();
+        const hit = [...results.querySelectorAll<HTMLElement>('.ntg-scope-item')]
+            .find((el) => el.title === graph.getDisplayText());
+        expect(hit?.querySelector('.ntg-scope-item-action')?.textContent).toBe('NON-FILE');
+        expect(hit?.querySelector('.suggestion-highlight')?.textContent).toBe('Untitled');
+    });
+
+    it('distinguishes identical display titles belonging to different files', async () => {
+        const here = new MockWorkspaceParent(root);
+        const hidden = new MockWorkspaceParent(root);
+        const first = leaf('a', 'one.md', here, root);
+        const second = leaf('b', 'one.md', here, root);
+        const unique = leaf('c', 'two.md', hidden, root);
+        for (const tab of [first, second, unique]) vi.spyOn(tab, 'getDisplayText').mockReturnValue('Shared title');
+        setup([first, second, unique], first);
+        plugin.settings.alwaysShowDedupePicker = true;
+        await plugin.runDedupeTabs();
+        const initial = modal!.getSuggestions('');
+        expect(initial.map((row) => row.level)).toEqual(['window']);
+        expect(initial[0].isCurrentPosition).toBe(true);
+        modal!.inputEl.value = 'shared';
+        const results = render();
+        const pills = [...results.querySelectorAll('.ntg-scope-item-action')].map((el) => el.textContent);
+        expect(pills.sort()).toEqual(['CLOSE', 'KEEP', 'ONLY']);
+        expect(results.querySelectorAll('.ntg-dedupe-search-hit')).toHaveLength(3);
+        modal!.inputEl.value = '';
+        expect(modal!.getSuggestions('')).toEqual(initial);
+    });
+
     it('shows all-pinned duplicates in the current group rather than taking the direct-run shortcut', async () => {
         const group = new MockWorkspaceParent(root);
         const a = pin(leaf('a', 'A.md', group, root));
@@ -429,8 +699,29 @@ describe('deduplication commands and picker', () => {
         expect(modal!.getPlan().toRemove).toEqual([]);
     });
 
-    it('starts on the group action and tabs through the all-windows action to the filter', async () => {
-        const { duplicate } = layout();
+    function scopeButton(picker: DedupeTabsModal, scope: string): HTMLButtonElement {
+        return picker.modalEl.querySelector<HTMLButtonElement>(`[data-scope=${scope}]`)!;
+    }
+
+    // jsdom does not synthesize the native click that Enter/Space give a focused button.
+    function press(button: HTMLButtonElement, key: 'Enter' | ' ') {
+        button.focus();
+        button.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+        button.click();
+    }
+
+    function tab(shiftKey = false) {
+        document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
+            key: 'Tab', shiftKey, bubbles: true, cancelable: true,
+        }));
+    }
+
+    function summary(picker: DedupeTabsModal) {
+        return picker.modalEl.querySelector('.ntg-picker-summary')?.textContent ?? '';
+    }
+
+    it('opens on the narrowest closing scope; Tab widens and Shift+Tab narrows with a live preview', async () => {
+        const { keep, duplicate, cross, remote } = layout();
         vi.mocked(CollectTabsModal.prototype.open).mockRestore();
         const realOpen = CollectTabsModal.prototype.open;
         vi.spyOn(CollectTabsModal.prototype, 'open').mockImplementation(function (this: CollectTabsModal) {
@@ -445,38 +736,235 @@ describe('deduplication commands and picker', () => {
         });
         await plugin.runDedupeTabs();
         const opened = modal!;
-        const [groupAction, allAction] = opened.getFocusableControls();
-        expect(document.activeElement, 'initial focus should be the group action').toBe(groupAction);
-        const tab = (shiftKey = false) => document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Tab', shiftKey, bubbles: true, cancelable: true,
-        }));
+        const [group, win, all] = (['group', 'window', 'all'] as const).map((scope) => scopeButton(opened, scope));
+        const expectScope = (button: HTMLButtonElement, scope: string, closes: number) => {
+            expect(document.activeElement).toBe(button);
+            expect(opened.getPreset()).toBe(scope);
+            expect(opened.getPlan().toRemove).toHaveLength(closes);
+            expect(summary(opened)).toContain(`Will close ${closes} tab`);
+            expect([group, win, all].map((b) => b.getAttribute('aria-checked')))
+                .toEqual([group, win, all].map((b) => String(b === button)));
+        };
+        expect(group.parentElement?.getAttribute('role')).toBe('radiogroup');
+        expectScope(group, 'group', 1);
         tab();
-        expect(document.activeElement).toBe(allAction);
+        expectScope(win, 'window', 2);
+        tab();
+        expectScope(all, 'all', 3);
         tab();
         expect(document.activeElement).toBe(opened.inputEl);
+        expect(opened.getPreset()).toBe('all');
         tab(true);
-        expect(document.activeElement).toBe(allAction);
+        expectScope(all, 'all', 3);
         tab(true);
-        expect(document.activeElement).toBe(groupAction);
-        expect(duplicate.detached).toBe(false);
+        expectScope(win, 'window', 2);
+        tab(true);
+        expectScope(group, 'group', 1);
+        expect([keep, duplicate, cross, remote].some((leaf) => leaf.detached)).toBe(false);
         const enter = opened.scope.registrations.find((entry) => entry.key === 'Enter');
-        expect(enter?.func(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true }))).toBe(true);
-        groupAction.click();
+        expect(enter?.func(new KeyboardEvent('keydown', { key: 'Enter', cancelable: true })), 'focused segment gets native Enter').toBe(true);
+        press(group, 'Enter');
         expect(duplicate.detached).toBe(true);
+        expect(cross.detached || remote.detached || keep.detached).toBe(false);
     });
 
-    it('leaves Enter to a Tab-focused button instead of running the picker action', async () => {
+    it('keeps equivalent scopes in Tab order and explains a zero-close selection', async () => {
+        const here = new MockWorkspaceParent(root);
+        const other = new MockWorkspaceParent(root);
+        const current = leaf('a', 'A.md', here, root);
+        const duplicate = leaf('b', 'A.md', other, root);
+        setup([current, duplicate], current);
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+
+        const group = scopeButton(picker, 'group');
+        const window = scopeButton(picker, 'window');
+        const all = scopeButton(picker, 'all');
+        expect(picker.getPreset()).toBe('window');
+        window.focus();
+        tab();
+        expect(document.activeElement).toBe(all);
+        expect(all.textContent).toContain('= same');
+        tab();
+        expect(document.activeElement).toBe(picker.inputEl);
+
+        group.click();
+        expect(picker.getPlan().toRemove).toHaveLength(0);
+        expect(picker.collectBtn?.disabled).toBe(true);
+        expect(summary(picker)).toContain('No tabs will close in this selection');
+        picker.executeCollection();
+        expect(MockNotice.notices).toHaveLength(0);
+        expect(current.detached || duplicate.detached).toBe(false);
+    });
+
+    it('creates a persistent Custom stop for hand-checked selections and restores it', async () => {
+        const { duplicate, cross, remote } = layout();
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        picker.clearSelection();
+        const selectedGroup = (leaf: MockWorkspaceLeaf, level: 'group' | 'window') =>
+            picker.getSuggestions('').find((row) => row.level === level
+                && row.groups.some((group) => group.leaves.includes(asLeaf(leaf))));
+        const currentGroup = selectedGroup(duplicate, 'group');
+        const remoteWindow = selectedGroup(remote, 'window');
+        expect(currentGroup).toBeDefined();
+        expect(remoteWindow).toBeDefined();
+        picker.toggleRow(currentGroup!);
+        picker.toggleRow(remoteWindow!);
+        const custom = picker.modalEl.querySelector<HTMLButtonElement>('[data-scope=custom]');
+        expect(custom).toBeDefined();
+        expect(custom?.getAttribute('aria-checked')).toBe('true');
+        const checkedBefore = picker.selectedLeaves();
+        const closingBefore = picker.getPlan().toRemove.slice();
+        expect(closingBefore.length).toBeGreaterThan(0);
+
+        picker.setPreset('all');
+        expect(custom?.hidden).toBe(false);
+        expect(picker.selectedLeaves()).not.toEqual(checkedBefore);
+        picker.inputEl.focus();
+        tab(true);
+        expect(document.activeElement).toBe(custom);
+        expect(picker.getPreset()).toBe('custom');
+        expect(picker.selectedLeaves()).toEqual(checkedBefore);
+
+        picker.setPreset('all');
+        const otherGroup = selectedGroup(cross, 'group');
+        const remoteWindowAfter = selectedGroup(remote, 'window');
+        picker.toggleRow(otherGroup!);
+        picker.toggleRow(remoteWindowAfter!);
+        expect(picker.getPreset()).toBe('group');
+        expect(scopeButton(picker, 'group').getAttribute('aria-checked')).toBe('true');
+        expect(custom?.getAttribute('aria-checked')).toBe('false');
+        expect(picker.selectedLeaves()).not.toEqual(checkedBefore);
+
+        picker.setPreset('all');
+        picker.inputEl.focus();
+        tab(true);
+        expect(document.activeElement).toBe(custom);
+        expect(picker.getPreset()).toBe('custom');
+        expect(picker.selectedLeaves()).toEqual(checkedBefore);
+        press(custom!, 'Enter');
+        expect([duplicate, cross, remote].filter((tab) => tab.detached).map(asLeaf)).toEqual(closingBefore);
+    });
+
+    it('refreshes the selected preview after workspace layout changes', async () => {
+        layout();
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        picker.setPreset('all');
+        render();
+        const previousRows = picker.resultContainerEl.querySelectorAll('.suggestion-item').length;
+        const previousPlan = picker.getPlan().toRemove.slice();
+        const added = leaf('new', 'Note-A.md', new MockWorkspaceParent(root), root);
+        app.workspace.allLeaves.push(added);
+        app.workspace.rootLeaves.push(added);
+        app.workspace.onLayoutChange();
+
+        expect(picker.getPlan().toRemove).not.toEqual(previousPlan);
+        expect(picker.getPlan().toRemove).toContain(asLeaf(added));
+        expect(picker.resultContainerEl.querySelectorAll('.suggestion-item')).toHaveLength(previousRows + 1);
+        expect(picker.resultContainerEl.textContent).toContain('Note-A.md');
+        expect(summary(picker)).toContain('Tabs changed. Preview updated');
+        expect(picker.collectBtn?.textContent).toContain('Deduplicate (');
+    });
+
+    it('keeps redundant scopes reachable and lets the zero-close scope remain inspectable', async () => {
+        const here = new MockWorkspaceParent(root);
+        const other = new MockWorkspaceParent(root);
+        const current = leaf('a', 'A.md', here, root);
+        const duplicate = leaf('b', 'A.md', other, root);
+        setup([current, duplicate], current);
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        expect(picker.getPreset()).toBe('window');
+        scopeButton(picker, 'window').focus();
+        tab();
+        expect(document.activeElement).toBe(scopeButton(picker, 'all'));
+        expect(scopeButton(picker, 'all').textContent).toContain('= same');
+        tab();
+        expect(document.activeElement).toBe(picker.inputEl);
+        tab(true);
+        expect(document.activeElement).toBe(scopeButton(picker, 'all'));
+        tab(true);
+        expect(document.activeElement).toBe(scopeButton(picker, 'window'));
+        tab(true);
+        expect(document.activeElement).toBe(scopeButton(picker, 'group'));
+        expect(picker.getPreset()).toBe('group');
+        expect(summary(picker)).toContain('Will close 0 tabs');
+        expect(summary(picker)).toContain('No tabs will close in this selection');
+        expect(picker.collectBtn?.disabled).toBe(true);
+        press(scopeButton(picker, 'group'), 'Enter');
+        expect(current.detached || duplicate.detached).toBe(false);
+        // The skipped scope stays clickable.
+        scopeButton(picker, 'all').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(picker.getPreset()).toBe('all');
+    });
+
+    it('restores Custom from the filter and changes the selection only when another stop is selected', async () => {
+        const { keep, duplicate, cross, remote } = layout();
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        picker.clearSelection();
+        const selectedGroup = (leaf: MockWorkspaceLeaf) => picker.getSuggestions('').find((row) =>
+            row.level === 'group' && row.groups.some((group) => group.leaves.includes(asLeaf(leaf))));
+        const currentGroup = selectedGroup(duplicate);
+        const remoteGroup = picker.getSuggestions('').find((row) => row.level === 'window'
+            && row.groups.some((group) => group.leaves.includes(asLeaf(remote))));
+        expect(currentGroup).toBeDefined();
+        expect(remoteGroup).toBeDefined();
+        picker.toggleRow(currentGroup!);
+        picker.toggleRow(remoteGroup!);
+        const custom = picker.getPlan().toRemove.slice();
+        expect(picker.getPreset()).toBe('custom');
+        expect(scopeButton(picker, 'custom').getAttribute('aria-checked')).toBe('true');
+        picker.inputEl.focus();
+        tab(true);
+        expect(document.activeElement, 'Shift+Tab enters at Custom').toBe(scopeButton(picker, 'custom'));
+        expect(picker.getPreset()).toBe('custom');
+        expect(picker.getPlan().toRemove).toEqual(custom);
+        expect(custom.length).toBeGreaterThan(0);
+        expect(custom.length).toBeLessThan(3);
+        press(scopeButton(picker, 'custom'), 'Enter');
+        expect([keep, duplicate, cross, remote].filter((tab) => tab.detached).map(asLeaf),
+            'Enter closes exactly the custom selection').toEqual(custom);
+    });
+
+    it('previews a scope on mouse click or Space and closes tabs only on Enter', async () => {
+        const { duplicate, cross } = layout();
+        await plugin.runDedupeTabs();
+        const picker = modal!;
+        document.body.append(picker.modalEl);
+        picker.onOpen();
+        const all = scopeButton(picker, 'all');
+        all.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        expect(picker.getPreset()).toBe('all');
+        all.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
+        press(all, ' ');
+        expect(duplicate.detached || cross.detached).toBe(false);
+        expect(picker.collectBtn?.textContent).toContain('Deduplicate (');
+        picker.collectBtn?.click();
+        expect(duplicate.detached && cross.detached).toBe(true);
+    });
+
+    it('leaves Enter to a Tab-focused segment instead of running the picker action', async () => {
         const { duplicate } = layout();
         await plugin.runDedupeTabs();
         const picker = modal!;
         document.body.append(picker.modalEl);
         picker.onOpen();
         picker.inputEl.focus();
-        picker.inputEl.dispatchEvent(new KeyboardEvent('keydown', {
-            key: 'Tab', shiftKey: true, bubbles: true, cancelable: true,
-        }));
-        const preset = picker.getFocusableControls()[1];
-        expect(document.activeElement).toBe(preset);
+        tab(true);
+        expect(document.activeElement).toBe(scopeButton(picker, 'all'));
         const pressEnter = () => {
             const event = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
             const binding = picker.scope.registrations.find((entry) => entry.key === 'Enter');
@@ -485,7 +973,7 @@ describe('deduplication commands and picker', () => {
             picker.selectSuggestion(picker.getSuggestions('')[0], event);
             return false;
         };
-        expect(pressEnter(), 'focused preset should receive native Enter').toBe(true);
+        expect(pressEnter(), 'focused segment should receive native Enter').toBe(true);
         expect(duplicate.detached).toBe(false);
 
         picker.inputEl.focus();
@@ -493,42 +981,23 @@ describe('deduplication commands and picker', () => {
         expect(duplicate.detached).toBe(true);
     });
 
-    it.each(['current', 'all'] as const)('executes the %s scope action instead of the custom selection', async (scope) => {
-        const { keep, duplicate, cross, remote } = layout();
-        pin(keep);
-        await plugin.runDedupeTabs();
-        const picker = modal!;
-        document.body.append(picker.modalEl);
-        picker.onOpen();
-        picker.clearSelection();
-        picker.toggleRow(picker.getSuggestions('')[2]);
-        const action = picker.getFocusableControls()[scope === 'current' ? 0 : 1];
-        action.focus();
-        expect([keep, duplicate, cross, remote].every((tab) => !tab.detached)).toBe(true);
-        // jsdom does not synthesize native button clicks from Enter/Space.
-        action.click();
-        expect(duplicate.detached, 'scope action should close duplicates immediately').toBe(true);
-        expect(cross.detached).toBe(scope === 'all');
-        expect(keep.detached).toBe(false);
-        expect(remote.detached).toBe(scope === 'all');
-    });
-
-    it('refreshes a stale scope action without closing tabs until confirmed again', async () => {
+    it('refreshes a stale scope without closing tabs until confirmed again', async () => {
         const { keep, duplicate, cross, remote } = layout();
         await plugin.runDedupeTabs();
         const picker = modal!;
         document.body.append(picker.modalEl);
         picker.onOpen();
+        picker.setPreset('all');
         remote.detach();
-        picker.getFocusableControls()[1].click();
+        press(scopeButton(picker, 'all'), 'Enter');
         expect([keep, duplicate, cross].every((tab) => !tab.detached)).toBe(true);
-        expect(MockNotice.notices.at(-1)?.message ?? '').toContain('Review the updated preview');
-        picker.getFocusableControls()[1].click();
+        expect(summary(picker)).toContain('Tabs changed. Preview updated');
+        press(scopeButton(picker, 'all'), 'Enter');
         expect(duplicate.detached && cross.detached).toBe(true);
         expect(keep.detached).toBe(false);
     });
 
-    it('uses the owner document in a pop-out and keeps Space, presets and Tab navigation usable', async () => {
+    it('uses the owner document in a pop-out and keeps Space, scopes and Tab navigation usable', async () => {
         layout();
         await plugin.runDedupeTabs();
         const picker = modal!;
@@ -547,14 +1016,14 @@ describe('deduplication commands and picker', () => {
             picker.modalEl.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', bubbles: true }));
             expect(picker.getSuggestions('')[1].checked).toBe(true);
             const controls = picker.getFocusableControls();
-            expect(controls[0].textContent).toBe('Deduplicate this group · Close 1 tab');
-            expect(controls[1].textContent).toBe('Deduplicate all windows · Close 3 tabs');
+            expect(controls[0].getAttribute('aria-label')).toBe('Custom selection: close 0 tabs');
+            expect(scopeButton(picker, 'all').getAttribute('aria-label')).toBe('All windows: close 3 tabs');
             expect(controls.every((el) => el.ownerDocument === doc)).toBe(true);
-            focused = controls[1];
+            focused = controls[0];
             const enter = picker.scope.registrations.find((r) => r.key === 'Enter');
             expect(enter!.func(new KeyboardEvent('keydown', { key: 'Enter' }))).toBe(true);
-            const all = picker.scope.registrations.find((r) => r.key === '2');
-            all!.func(new KeyboardEvent('keydown', { key: '2', altKey: true }));
+            const all = picker.scope.registrations.find((r) => r.key === '3');
+            all!.func(new KeyboardEvent('keydown', { key: '3', altKey: true }));
             expect(picker.getPlan().toRemove).toHaveLength(3);
         } finally {
             vi.unstubAllGlobals();

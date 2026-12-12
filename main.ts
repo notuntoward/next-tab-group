@@ -26,7 +26,7 @@ import { raiseWindow } from 'commons/os';
 import { applyModalAppearance } from 'commons/modal';
 import { applyFilePageColor } from 'commons/color';
 import { DedupeTabsModal, type DedupeWindow } from './src/ui/dedupe-tabs-modal';
-import { affectedSurvivors, isPinned, planDeduplication, type DedupePlan } from './src/utils/dedupe';
+import { affectedSurvivors, dedupeDisplayStates, isPinned, planDeduplication, type DedupePlan } from './src/utils/dedupe';
 
 export { ringOrder, windowScreenRect, cyclicNeighbor, neighborInTabStrip };
 export type { Rect };
@@ -1831,47 +1831,61 @@ export default class NextTabGroupPlugin extends Plugin {
      */
     private async runDedupeTabs(): Promise<void> {
         const activeLeaf = this.getActiveLeafInFocusedWindow();
-        const model = this.buildNavigationModel(activeLeaf);
-        const leaves = model.tabs.map((tab) => tab.leaf);
-        const plan = (selected: ReadonlySet<WorkspaceLeaf>) =>
-            planDeduplication(leaves, selected, (copies) => this.pickSurvivor(copies, activeLeaf));
+        const buildSnapshot = () => {
+            const model = this.buildNavigationModel(activeLeaf);
+            const leaves = model.tabs.map((tab) => tab.leaf);
+            const current = this.getGroupForLeaf(model, activeLeaf);
+            const windows: DedupeWindow[] = [...model.windows].sort((a, b) =>
+                Number(b.isCurrentWindow) - Number(a.isCurrentWindow)
+                || getSessionWindowIndex(a) - getSessionWindowIndex(b),
+            ).map((info) => ({
+                info,
+                groups: this.getRingGroups(info.groups)
+                    .sort((a, b) => Number(b === current) - Number(a === current))
+                    .map((group) => ({
+                        id: `group:${this.getLeafId(group.representative)}`,
+                        label: group.label,
+                        leaves: group.leaves,
+                        current: group === current,
+                    })),
+            }));
+            return {
+                windows,
+                plan: (selected: ReadonlySet<WorkspaceLeaf>) =>
+                    planDeduplication(leaves, selected, (copies) => this.pickSurvivor(copies, activeLeaf)),
+            };
+        };
+        let snapshot = buildSnapshot();
+        const leaves = [...new Set(snapshot.windows.flatMap((winSnapshot) =>
+            winSnapshot.groups.flatMap((group) => group.leaves)))];
+        const plan = snapshot.plan;
         const all = plan(new Set(leaves));
         if (all.states.size === 0) {
             new Notice('No duplicate tabs to close.');
             return;
         }
-        const current = this.getGroupForLeaf(model, activeLeaf);
+        const current = snapshot.windows.flatMap((winSnapshot) => winSnapshot.groups).find((group) => group.current);
         if (!this.settings.alwaysShowDedupePicker && all.toRemove.length > 0 && current
             && [...all.states.keys()].every((leaf) => current.leaves.includes(leaf))) {
             await this.executeDedupePlan(all);
             return;
         }
-        const windows: DedupeWindow[] = [...model.windows].sort((a, b) =>
-            Number(b.isCurrentWindow) - Number(a.isCurrentWindow)
-            || getSessionWindowIndex(a) - getSessionWindowIndex(b),
-        ).map((info) => ({
-            info,
-            groups: this.getRingGroups(info.groups)
-                .filter((group) => group === current || group.leaves.some((leaf) => all.states.has(leaf)))
-                .sort((a, b) => Number(b === current) - Number(a === current))
-                .map((group) => ({
-                    id: `group:${this.getLeafId(group.representative)}`,
-                    label: group.label,
-                    leaves: group.leaves,
-                    current: group === current,
-                })),
-        }));
         new DedupeTabsModal(this.app, {
-            windows, plan,
+            windows: snapshot.windows,
+            plan,
+            refresh: () => {
+                snapshot = buildSnapshot();
+                return snapshot;
+            },
             summary: (outcome) => this.dedupePlanSummary(outcome),
             targets: (outcome) => {
                 const targets = this.dedupePlanTargets(outcome);
-                const couldClose = [...outcome.states].filter(([, state]) => state === 'could-close').map(([leaf]) => leaf);
+                const couldClose = [...dedupeDisplayStates(outcome)].filter(([, state]) => state === 'could-close').map(([leaf]) => leaf);
                 targets.push(...this.dedupePlanTargets({ toRemove: couldClose, survivors: [] })
                     .map((target) => ({ ...target, cls: `${target.cls}-preview` })));
                 return targets;
             },
-            execute: (selected) => { void this.executeDedupePlan(plan(new Set(selected))); },
+            execute: (selected) => { void this.executeDedupePlan(snapshot.plan(new Set(selected))); },
             windowRing: this.settings.switchLeftRightNavigation ? (wins) => this.getRingWindows(wins) : undefined,
         }).open();
     }

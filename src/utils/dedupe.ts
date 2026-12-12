@@ -20,6 +20,12 @@ export function affectedSurvivors(plan: Pick<DedupePlan, 'toRemove' | 'survivors
     return plan.survivors.filter((leaf) => affected.has(getLeafFileKey(leaf)));
 }
 
+export function dedupeDisplayStates(plan: DedupePlan): Map<WorkspaceLeaf, DuplicateState> {
+    const markedSurvivors = new Set(affectedSurvivors(plan));
+    return new Map([...plan.states].map(([leaf, state]) =>
+        [leaf, state === 'keep' && !markedSurvivors.has(leaf) ? 'could-close' : state]));
+}
+
 /** Unselected pins still protect their note; other unselected tabs never close. */
 export function planDeduplication(
     universe: WorkspaceLeaf[],
